@@ -2540,6 +2540,29 @@ class RawReferenceCompoundModel(models.Model):
             )
 
 
+class ViralHostAssociation(models.Model):
+    """
+    Viral taxid -> host association from NCBI Virus metadata (GenBank /host).
+    Submission metadata, not a verified host range.
+    One row per distinct (virus, host taxid, host name, lab host) combination.
+    """
+
+    virus_taxid = models.IntegerField(db_index=True)
+    virus_name = models.CharField(max_length=255, blank=True, null=True)
+    host_taxid = models.IntegerField(blank=True, null=True, db_index=True)
+    host_name = models.CharField(max_length=255, blank=True, null=True)
+    lab_host = models.CharField(max_length=255, blank=True, null=True)
+    accession_count = models.IntegerField(default=0)
+    date_created = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        unique_together = ("virus_taxid", "host_taxid", "host_name", "lab_host")
+        ordering = ["virus_taxid", "host_name"]
+
+    def __str__(self):
+        return f"{self.virus_taxid} - {self.host_name} ({self.host_taxid})"
+
+
 class ReferenceContigs(models.Model):
     reference = models.ForeignKey(
         ReferenceMap_Main, blank=True, null=True, on_delete=models.CASCADE

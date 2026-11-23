@@ -93,6 +93,8 @@ class Televir_Metadata_Constants:
             "collapsibleTree": "remap/Renv",
             "create_report": "Pyenv/igv_reports",
             "entrez_direct": "entrez_direct",
+            "datasets": "entrez_direct",
+            "dataformat": "entrez_direct",
             "bgzip": "hostDepletion/hostdep_env",
         },
         CS.PIPELINE_NAME_remapping: {"default": "remap/remap"},
