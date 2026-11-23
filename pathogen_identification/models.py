@@ -1874,6 +1874,11 @@ class ReferenceSourceFile(models.Model):
     is_deleted = models.BooleanField(default=False)
     creation_date = models.DateTimeField(auto_now_add=True, blank=True, null=True)
     is_cache = models.BooleanField(default=False)
+    accession_version = models.CharField(max_length=100, blank=True, null=True)
+    accession_fingerprint = models.CharField(max_length=64, blank=True, null=True)
+    accession_state = models.CharField(max_length=32, blank=True, null=True)
+    accession_source_url = models.TextField(blank=True, null=True)
+    accession_updated_at = models.DateTimeField(blank=True, null=True)
 
     def __str__(self):
         return f"{self.file}"
