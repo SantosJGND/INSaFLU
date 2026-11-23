@@ -39,6 +39,7 @@ class DatabaseItem:
         self.name = name
         self.path = path
         self.installed = installed
+        self.db_category = "none"
         self.software = software
         self.date = datetime.datetime.now().strftime("%Y-%m-%d")
         self.version = version
@@ -167,6 +168,7 @@ class Utility_Repository:
             "CREATE TABLE IF NOT EXISTS software (name TEXT PRIMARY KEY, path TEXT, database TEXT, installed BOOLEAN, tag TEXT, env_path TEXT, date TEXT, db_version TEXT, needs_update BOOLEAN)"
         )
 
+
     def create_database_table(self):
         self.database = Table(
             self.DATABASE_TABLE_NAME,
@@ -189,6 +191,7 @@ class Utility_Repository:
         self.engine.execute(
             "CREATE TABLE IF NOT EXISTS database (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, db_category TEXT, db_name TEXT, db_type TEXT, path TEXT, installed BOOLEAN, software TEXT, date TEXT, version TEXT, source_url TEXT, file_mod_date TEXT, description TEXT)"
         )
+
 
     def delete_tables(self):
         self.delete_table("software")
