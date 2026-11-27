@@ -2,7 +2,7 @@ import datetime
 import os
 import sys
 from ast import Param
-from typing import Tuple, Optional
+from typing import Optional, Tuple
 
 from django.contrib.auth.models import User
 from django.core.files import File
@@ -13,15 +13,16 @@ from pathogen_identification.models import (QC_REPORT, ClassifierOutput,
                                             ContigClassification, FinalReport,
                                             ParameterSet, PIProject_Sample,
                                             Projects, RawReference,
+                                            RawReferenceCompoundModel,
                                             ReadClassification,
                                             ReferenceContigs,
                                             ReferenceMap_Main, RunAssembly,
                                             RunDetail, RunIndex, RunMain,
-                                            RunReadsRegister, RunRemapMain,
-                                            RawReferenceCompoundModel)
+                                            RunReadsRegister, RunRemapMain)
 from pathogen_identification.modules.object_classes import Sample_runClass
 from pathogen_identification.modules.remap_class import Mapping_Instance
-from pathogen_identification.modules.run_main import RunEngine_class, RunMainTree_class
+from pathogen_identification.modules.run_main import (RunEngine_class,
+                                                      RunMainTree_class)
 
 #from pathogen_identification.utilities.update_DBs import (Update_Run_QC,
 #                                                          get_run_parents)
@@ -554,9 +555,9 @@ def Update_RunMain(run_class: RunMainTree_class, parameter_set: ParameterSet) ->
             last_modified=str(datetime.datetime.now()),
             # static_dir=run_class.static_dir,
         )
-
-        runmain.save()
+        
         run_class.run_pk = runmain.pk
+        runmain.save()
 
     try:
         run_read_register = RunReadsRegister.objects.get(run=runmain)

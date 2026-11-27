@@ -502,6 +502,8 @@ class Command(BaseCommand):
                         )
         except Exception as e:
             print(e)
+            import traceback
+            traceback.print_exc()
             process_SGE.set_process_controler(
                 user,
                 process_controler.get_name_televir_reference_update(
