@@ -236,6 +236,7 @@ def Update_RunMain_Initial(run_class: RunMainTree_class, parameter_set: Paramete
 
     try:
         with transaction.atomic():
+            print("run type is: ", run_class.run_type)
             if run_class.run_type in [
                 run_class.RUN_TYPE_MAPPING_REQUEST,
                 run_class.RUN_TYPE_SCREENING,
@@ -478,7 +479,7 @@ def Update_RunMain(run_class: RunMainTree_class, parameter_set: ParameterSet) ->
     """update run data for run_class. Update run_class.run_data.
 
     :param run_class:
-    :return: None
+    :return: run_data
     """
     user = run_class.owner
     project = Projects.objects.get(

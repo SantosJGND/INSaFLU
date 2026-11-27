@@ -83,9 +83,13 @@ class PathogenIdentification_TreeDeployment(PathogenIdentificationDeploymentCore
     
     @property
     def run_pk(self):
-        if self.run_engine is not None:
-            return self.run_engine.run_pk
-        return None
+        try:
+            if self.run_engine is not None:
+                return self.run_engine.run_pk      
+            return None
+        except Exception as e:
+            print(f"Error getting run_pk: {e}")
+            return None
 
 
 class Tree_Node:
@@ -644,10 +648,13 @@ class Tree_Progress:
             db_updated, run_main = Update_RunMain_Initial(
                 node.run_manager.run_engine, node.parameter_set
             )
-            if not db_updated or run_main is None:
-                return False
 
-            node.run_manager.run_engine.update_run_main(run_main)
+            if run_main is not None:
+                node.run_manager.run_engine.run_pk = run_main.pk
+
+            if not db_updated or run_main is None:
+                print(f"Node {node.node_index} failed to update RunMain_Initial")
+                return False
 
             if (
                 node.run_manager.run_engine.qc_performed
@@ -660,6 +667,7 @@ class Tree_Progress:
                 node.run_manager.run_engine, node.parameter_set
             )
             if not db_updated:
+                print(f"Node {node.node_index} failed to update RunMain_Secondary")
                 return False
 
             if (
