@@ -496,6 +496,7 @@ class Tree_Progress:
             
         for leaf in node.leaves:            
             leaf_node = self.spawn_node_child_prepped(node, leaf)
+            leaf_node.receive_run_manager(node.run_manager)
             leaf_node.branch = [x[0] for x in self.tree.paths_to_node(leaf_node.node_index)[0]]
 
             leaf_node.parameters = leaf_node.determine_params(self.tree, self.sample)
@@ -509,6 +510,7 @@ class Tree_Progress:
     def update_node_leaves_dbs(self, node: Tree_Node):
         for leaf in node.leaves:
             leaf_node = self.spawn_node_child_prepped(node, leaf)
+            leaf_node.receive_run_manager(node.run_manager)
             self.register_node(leaf_node)
             update_success = self.update_node_dbs(leaf_node)
 
