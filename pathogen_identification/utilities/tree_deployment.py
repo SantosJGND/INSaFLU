@@ -101,7 +101,7 @@ class Tree_Node:
     software_tree_pk: int
     run_manager: PathogenIdentification_TreeDeployment
     tree_node: SoftwareTreeNode
-    parameter_set: ParameterSet
+    parameter_set: ParameterSet | None
 
     updated_classification: bool
     updated_assembly: bool
@@ -150,7 +150,6 @@ class Tree_Node:
         node_pk = pipe_tree.index_to_pk.get(self.node_index)
 
         if node_pk is None:
-
             raise ValueError("Node primary key not found")
         try:
             tree_node = SoftwareTreeNode.objects.get(
@@ -163,7 +162,7 @@ class Tree_Node:
 
     def setup_parameterset(
         self, project: Projects, sample: PIProject_Sample, node: SoftwareTreeNode
-    ):
+    ) -> ParameterSet | None:
 
         try:
             parameter_set = ParameterSet.objects.get(
@@ -187,12 +186,11 @@ class Tree_Node:
 
     def register(self, project: Projects, sample: PIProject_Sample, tree: PipelineTree):
         tree_node = self.generate_software_tree_node_entry(tree)
-        if tree_node is None:
-            return False
 
         parameter_set = self.setup_parameterset(project, sample, tree_node)
 
         self.parameter_set = parameter_set
+
 
     def register_finished(
         self, project: Projects, sample: PIProject_Sample, tree: PipelineTree
@@ -226,6 +224,21 @@ class Tree_Node:
         run.save()
 
         return True
+    
+    def get_parameterset(
+        self, project: Projects, sample: PIProject_Sample, tree: PipelineTree
+    ):
+        tree_node = self.generate_software_tree_node_entry(tree)
+
+        if tree_node is None:
+            raise ValueError("Tree node not found for the given node index")
+
+        parameter_set = self.setup_parameterset(project, sample, tree_node)
+        if parameter_set is None:
+            raise ValueError("Parameter set could not be created or retrieved")
+        
+        self.parameter_set = parameter_set
+
 
     def register_running(
         self, project: Projects, sample: PIProject_Sample, tree: PipelineTree
@@ -509,8 +522,8 @@ class Tree_Progress:
             leaf_node = self.spawn_node_child_prepped(node, leaf)
             run_manager_copy = copy.deepcopy(node.run_manager)
             leaf_node.receive_run_manager(run_manager_copy)
+            leaf_node.get_parameterset(self.project, self.sample, self.tree)
             leaf_node.branch = [x[0] for x in self.tree.paths_to_node(leaf_node.node_index)[0]]
-
             leaf_node.parameters = leaf_node.determine_params(self.tree, self.sample)
             leaf_node.run_manager.configure_constants()
             leaf_node.run_manager.import_params(leaf_node.parameters)
