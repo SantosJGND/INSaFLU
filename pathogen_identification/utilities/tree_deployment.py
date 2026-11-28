@@ -496,21 +496,23 @@ class Tree_Progress:
             
         for leaf in node.leaves:            
             leaf_node = self.spawn_node_child_prepped(node, leaf)
-            leaf_node.receive_run_manager(node.run_manager)
+            run_manager_copy = copy.deepcopy(node.run_manager)
+            leaf_node.receive_run_manager(run_manager_copy)
             leaf_node.branch = [x[0] for x in self.tree.paths_to_node(leaf_node.node_index)[0]]
 
             leaf_node.parameters = leaf_node.determine_params(self.tree, self.sample)
             self.register_node(leaf_node)
             leaf_node.run_manager.configure_constants()
             leaf_node.run_manager.import_params(leaf_node.parameters)
-            leaf_node.run_manager.run_main_prep_check_first()
+            #leaf_node.run_manager.run_main_prep_check_first()
             _update_success = self.update_node_dbs(leaf_node)
 
 
     def update_node_leaves_dbs(self, node: Tree_Node):
         for leaf in node.leaves:
             leaf_node = self.spawn_node_child_prepped(node, leaf)
-            leaf_node.receive_run_manager(node.run_manager)
+            run_manager_copy = copy.deepcopy(node.run_manager)
+            leaf_node.receive_run_manager(run_manager_copy)
             self.register_node(leaf_node)
             update_success = self.update_node_dbs(leaf_node)
 

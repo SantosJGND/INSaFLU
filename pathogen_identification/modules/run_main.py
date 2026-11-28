@@ -786,7 +786,6 @@ class Run_Deployment_Methods(RunDetail_main):
             self.preprocess_drone.fake_run()
         else:
             self.update_reads()
-
             self.preprocess_drone.run()
 
     def deploy_HD(self):
@@ -1046,7 +1045,6 @@ class RunEngine_class(Run_Deployment_Methods):
             self.logger.info("Deploying QC")
             self.deploy_QC()
 
-            # self.sample.qc_soft = self.preprocess_drone.preprocess_method.name
             self.sample.input_fastqc_report = self.preprocess_drone.input_qc_report
             self.sample.processed_fastqc_report = (
                 self.preprocess_drone.processed_qc_report
