@@ -273,7 +273,7 @@ class Tree_Node:
         arguments_df = arguments_df[arguments_df.parameter != "root"]
 
         if len(arguments_df) == 0:
-            return pd.DataFrame()
+            return pd.DataFrame(columns=["module", "parameter", "value"])
 
         module_df = arguments_df[arguments_df.flag == "module"]
         module = module_df.parameter.values[0]
