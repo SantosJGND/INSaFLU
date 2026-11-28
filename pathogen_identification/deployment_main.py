@@ -55,7 +55,7 @@ class PathogenIdentificationDeploymentCore:
 
         self.threads = threads
         self.prepped = False
-        self.run_params_db = pd.DataFrame()
+        self.run_params_db = pd.DataFrame(columns = ["module", "parameter", "value"])
         self.config = dict()
 
         self.file_r1 = sample.sample.get_fastq_available(TypePath.MEDIA_ROOT, True)
@@ -211,7 +211,7 @@ class PathogenIdentificationDeploymentCore:
         """
         check if run_main has been prepped and not root, if so, prep it
         by equiping it with the run_engine"""
-        if self.prepped or self.run_params_db.empty:
+        if self.prepped:
             return
 
         self.run_engine = RunMainTree_class(
@@ -232,7 +232,7 @@ class PathogenIdentificationDeploymentCore:
 
     def update_engine(self):
 
-        if "module" in self.run_params_db.columns:
+        if not self.run_params_db.empty:
             self.run_engine.Update(self.config, self.run_params_db)
             self.run_engine.Prep_deploy(remap_prep=False)
 
@@ -260,8 +260,8 @@ class PathogenIdentification_SingleDeployment(PathogenIdentificationDeploymentCo
     prefix: str
     threads: int
     run_engine: RunMainTree_class
-    params = dict
-    run_params_db = pd.DataFrame()
+    params: dict
+    run_params_db: pd.DataFrame
     pk: int
     username: str
     prepped: bool
@@ -311,11 +311,7 @@ class PathogenIdentification_SingleDeployment(PathogenIdentificationDeploymentCo
             return False
         converted_index = pipeline_tree.match_node_to_index(self.parameter_set.leaf)
 
-        print("pipeline_index", self.pipeline_index)
-        print("index", converted_index)
-
-        print("all_paths", all_paths)
-        self.run_params_db = all_paths.get(converted_index, None)
+        self.run_params_db = all_paths.get(converted_index, pd.DataFrame(columns = ["module", "parameter", "value"]))
 
         if self.run_params_db is None:
             print("Pipeline index not found")

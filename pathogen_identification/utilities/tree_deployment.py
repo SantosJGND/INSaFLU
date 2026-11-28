@@ -50,8 +50,8 @@ class PathogenIdentification_TreeDeployment(PathogenIdentificationDeploymentCore
     rdir: str
     threads: int
     run_engine: RunMainTree_class
-    params = dict
-    run_params_db = pd.DataFrame()
+    params: dict
+    run_params_db: pd.DataFrame
     pk: int
     username: str
     prepped: bool
@@ -139,6 +139,7 @@ class Tree_Node:
         run_manager.run_main_prep_check_first()
 
         self.run_manager = run_manager
+        return self
 
     def _is_node_leaf(self):
         return len(self.children) == 0
@@ -496,26 +497,25 @@ class Tree_Progress:
             
         for leaf in node.leaves:            
             leaf_node = self.spawn_node_child_prepped(node, leaf)
+            #run_manager_copy = copy.deepcopy(node.run_manager)
+            #leaf_node.receive_run_manager(run_manager_copy)
+            self.register_node(leaf_node)
+
+
+    def update_node_leaves_dbs(self, node: Tree_Node):
+        classifications_updated = []
+        assemblies_updated = []
+        for leaf in node.leaves:
+            leaf_node = self.spawn_node_child_prepped(node, leaf)
             run_manager_copy = copy.deepcopy(node.run_manager)
             leaf_node.receive_run_manager(run_manager_copy)
             leaf_node.branch = [x[0] for x in self.tree.paths_to_node(leaf_node.node_index)[0]]
 
             leaf_node.parameters = leaf_node.determine_params(self.tree, self.sample)
-            self.register_node(leaf_node)
             leaf_node.run_manager.configure_constants()
             leaf_node.run_manager.import_params(leaf_node.parameters)
-            #leaf_node.run_manager.run_main_prep_check_first()
-            _update_success = self.update_node_dbs(leaf_node)
-
-
-    def update_node_leaves_dbs(self, node: Tree_Node):
-        for leaf in node.leaves:
-            leaf_node = self.spawn_node_child_prepped(node, leaf)
-            run_manager_copy = copy.deepcopy(node.run_manager)
-            leaf_node.receive_run_manager(run_manager_copy)
-            self.register_node(leaf_node)
             update_success = self.update_node_dbs(leaf_node)
-
+            
             if not update_success:
                 self.logger.warning(f"Node {leaf_node.node_index} failed to update databases")
                 leaf_node = self.spawn_node_child(node, leaf)
@@ -524,10 +524,11 @@ class Tree_Progress:
                     self.project, self.sample, self.tree
                 )
 
-            node.run_manager.classification_updated = (
-                leaf_node.run_manager.classification_updated
-            )
-            node.run_manager.assembly_udated = leaf_node.run_manager.assembly_udated
+            classifications_updated.append(leaf_node.run_manager.classification_updated)
+            assemblies_updated.append(leaf_node.run_manager.assembly_udated)
+        
+        node.run_manager.classification_updated = any(classifications_updated)
+        node.run_manager.assembly_udated = any(assemblies_updated)
 
     def register_finished(self, node: Tree_Node):
         self.logger.info(f"Registering node {node.node_index} as finished")
@@ -579,7 +580,7 @@ class Tree_Progress:
 
         run_manager = self.setup_deployment_manager()
 
-        origin_node.receive_run_manager(run_manager)
+        origin_node = origin_node.receive_run_manager(run_manager)
         self.register_node_leaves(origin_node)
         self.update_node_leaves_dbs(origin_node)
 
