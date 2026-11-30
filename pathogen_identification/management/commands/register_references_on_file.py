@@ -302,15 +302,23 @@ class Command(BaseCommand):
 
             if options["curate"] is False:
                 entrez_descriptions = []
-                for file_source, file_df in accid_file_df.groupby("file"):
+                for (file_source, db_key), file_df in accid_file_df.groupby(
+                    ["file", "db_key"]
+                ):
 
                     file_descriptor = entrez_connection.run_entrez_query(
                         query_list=file_df.acc.unique().tolist(),
+                        db=db_key or "nuccore",
                     )
                     file_descriptor["file"] = file_source
                     entrez_descriptions.append(file_descriptor)
 
                 entrez_descriptions = pd.concat(entrez_descriptions, ignore_index=True)
+
+                if accid_file_df["acc"].notna().any() and entrez_descriptions.empty:
+                    raise RuntimeError(
+                        "Entrez returned no descriptions for the accessions on file"
+                    )
 
             else:
                 entrez_descriptions = pd.DataFrame(
