@@ -68,6 +68,11 @@ ACCESSION_TABLES = {
     "nuc": "nucleotide_accessions",
 }
 
+ENTREZ_DB_BY_SEQ_TYPE = {
+    "protein": "protein",
+    "nuc": "nuccore",
+}
+
 METADATA_COLUMNS = (
     "db_key",
     "seq_type",
@@ -302,13 +307,13 @@ class Command(BaseCommand):
 
             if options["curate"] is False:
                 entrez_descriptions = []
-                for (file_source, db_key), file_df in accid_file_df.groupby(
-                    ["file", "db_key"]
+                for (file_source, db_key, seq_type), file_df in accid_file_df.groupby(
+                    ["file", "db_key", "seq_type"]
                 ):
 
                     file_descriptor = entrez_connection.run_entrez_query(
                         query_list=file_df.acc.unique().tolist(),
-                        db=db_key or "nuccore",
+                        db=ENTREZ_DB_BY_SEQ_TYPE.get(seq_type, "nuccore"),
                     )
                     file_descriptor["file"] = file_source
                     entrez_descriptions.append(file_descriptor)
