@@ -1581,7 +1581,7 @@ class ReportSorter:
                 self.report_dict[report.accid] = report
             else:
                 self.excluded_dict[report.accid] = report
-
+         
         self.level = level
 
         self.clustering_model_type = TelevirParameters.get_clustering_model(self.sample.project.pk) 
@@ -1675,7 +1675,6 @@ class ReportSorter:
         from django.db.models import Q
 
         flags = TelevirParameters.get_report_filters(self.project.pk)
-
         queries= []
 
         if not flags:
@@ -1686,9 +1685,8 @@ class ReportSorter:
 
         if queries:
             queries = Q(*queries, _connector=Q.OR)
-            reports = [report for report in reports if FinalReport.objects.filter(pk=report.pk).filter(queries).exists()]
-        
-        
+            reports = [report for report in reports if FinalReport.objects.filter(pk=report.pk).exclude(queries).exists()]
+                
         return reports
 
     def build_tree(self):
@@ -2025,10 +2023,11 @@ class ReportSorter:
         register in table
         """
 
-
+        print("Registering report aggregate for sample: {}".format(self.sample.pk))
         self.sort_reports_save()
 
         sorted_reports = self.get_reports_compound()
+        print("Sorted reports: {}".format([report.name for report in sorted_reports]))
         excluded_reports_exist = self.check_excluded_exist()
         empty_reports = self.get_reports_empty()
 
@@ -2039,14 +2038,15 @@ class ReportSorter:
         clade_heatmap_json = self.clade_heatmap_json(
             to_keep=[report_group.name for report_group in sorted_reports]
         )
+        print("Clade heatmap JSON: {}".format(clade_heatmap_json))
         #########
         private_reads_available = False
         for group in sorted_reports:
             if group.reports_have_private_reads():
                 private_reads_available = True
                 break
-
-
+        
+        print("Private reads available: {}".format(private_reads_available))
 
         with transaction.atomic():
             report_aggregate = ReportAggregate.objects.create(
@@ -2526,12 +2526,12 @@ def calculate_reports_overlaps(sample: PIProject_Sample, force=False):
     calculate reports overlaps
     """
     final_reports = FinalReport.objects.filter(sample=sample)
+    print("Number of final reports: {}".format(final_reports.count()))
     report_layout_params = TelevirParameters.get_report_layout_params(
         project_pk=sample.project.pk
     )
 
     final_reports = final_report_best_cov_by_accid(final_reports)
-
     report_sorter = ReportSorter(
         sample, final_reports, report_layout_params, force=force, filter=True
     )
