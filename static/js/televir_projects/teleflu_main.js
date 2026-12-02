@@ -68,7 +68,7 @@ var load_teleflu_workflows = function () {
     
                 var stepContainer = $('<div>').addClass('step-container');
                 workflow.modules.forEach(function (step) {
-                    var stepCircleDisplay = $('<div>').addClass('step-circle-display ' + step.available).attr('title', step.module).attr('data-parameters', step.parameters).text(step.short_name);
+                    var stepCircleDisplay = $('<div>').addClass('step-circle-display ' + step.available).attr('title', step.module).attr('data-parameters', step.commands).text(step.short_name);
                     var parametersContainerHover = $('<div>').addClass('parameters-container-hover');
                     stepCircleDisplay.append(parametersContainerHover);
                     // Add onclick event

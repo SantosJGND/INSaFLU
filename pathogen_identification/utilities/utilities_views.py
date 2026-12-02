@@ -259,6 +259,7 @@ class SampleReadsRetrieve:
         for run in registered_runs:
 
             if ConstantsSettings.PIPELINE_NAME_host_depletion in params_df.index:
+                
                 if os.path.exists(run.depleted_reads_r1) is False:
                     continue
 
@@ -310,6 +311,9 @@ class SampleReadsRetrieve:
                         software_qc = QCSoftware(qc_software, qc_parameters)
                         qc_multiple.add_software(software_qc)
                     psample.software_qc = qc_multiple
+                
+                print(psample.processed_path_r1)
+                print(run.depleted_reads_r1)
 
                 if ConstantsSettings.PIPELINE_NAME_validation_qc in params_df.index:
                     psample.process_type = f"{ConstantsSettings.PIPELINE_NAME_validation_qc} + {psample.process_type}"
@@ -334,6 +338,8 @@ class SampleReadsRetrieve:
                 processed_samples.append(psample)
 
             elif ConstantsSettings.PIPELINE_NAME_viral_enrichment in params_df.index:
+                print(f"Processing viral enrichment for run {run.pk}")
+                print(run.enriched_reads_r1 )
                 if os.path.exists(run.enriched_reads_r1) is False:
                     continue
 
@@ -461,8 +467,7 @@ class SampleReadsRetrieve:
         parameter_sets = ParameterSet.objects.filter(
             sample__sample=self.sample,
             status=ParameterSet.STATUS_FINISHED,
-            leaf__software_tree__global_index__gt=0,
-        ).distinct("leaf__index", "leaf__software_tree__global_index")
+        ).distinct("leaf__tree_index")
 
         if parameter_sets.count() == 0:
             return []
@@ -1442,6 +1447,72 @@ def recover_assembly_contigs(run_main: RunMain, run_assembly: RunAssembly):
         if assembly_contigs_exist:
             run_assembly.assembly_contigs = assembly_contigs
             run_assembly.save()
+
+
+
+def excise_paths_leaf_last(string_with_paths):
+    """
+    if the string has paths, find / and return the last
+    """
+    split_space = string_with_paths.split(" ")
+    new_string = ""
+    if len(split_space) > 1:
+        for word in split_space:
+            new_word = word
+            if "/" in word:
+                new_word = word.split("/")[-1]
+            new_string += new_word + " "
+        return new_string
+    else:
+        return string_with_paths
+
+def teleflu_node_info(params_df, leaf: SoftwareTreeNode):
+
+    node_info = {
+        "pk": leaf.pk,
+        "node": f"{leaf.software_tree.global_index}-{leaf.tree_index}",
+        "tree": leaf.software_tree.global_index,
+        "modules": [],
+    }
+
+    for pipeline_step in ConstantsSettings.vect_pipeline_televir_workflows_display:
+        acronym = [x[0] for x in pipeline_step.split(" ")]
+        acronym = "".join(acronym).upper()
+        params = params_df[params_df.module == pipeline_step].to_dict("records")
+        total_params = []
+        command_dict = {}
+        for param in params:
+            
+            software = param.get("software_name", "")
+            software = software.split("_")[0]
+
+            param_value = param.get("value", "")
+            param_value = excise_paths_leaf_last(param_value)
+            full_command = f"{software} {param_value}"
+            command_dict[software] = param_value
+            total_params.append(full_command)
+        
+        total_params = " | ".join(total_params)
+
+        node_info["modules"].append(
+            {
+                "module": pipeline_step,
+                "commands": total_params,
+                "command_dict": command_dict,
+                "short_name": acronym,
+                "available": (
+                    "software_on"
+                    if pipeline_step in params_df.module.values
+                    else "software_off"
+                ),
+            }
+        )
+
+    return node_info
+
+
+############ MOVE REPORT SORTER OUT OF UTILITIES VIEWS ############
+
 
 class ReportList:
     def __init__(self, reports: List[FinalReport]):

@@ -1,9 +1,11 @@
 import logging
 import ntpath
 import os
+import re
 import time
+from abc import ABC, abstractmethod
 from pathlib import Path
-from typing import List, Optional, Tuple
+from typing import Dict, Iterable, List, Optional, Tuple
 
 import pandas as pd
 from Bio import SeqIO
@@ -12,8 +14,8 @@ from Bio.SeqRecord import SeqRecord
 from django.conf import settings
 from django.contrib.auth.models import User
 from django.core.files.temp import NamedTemporaryFile
-from django.db.models import Q
 from django.db import transaction
+from django.db.models import Q
 
 from constants.constants import Constants, FileExtensions, FileType, TypePath
 from managing_files.models import ProcessControler
@@ -34,7 +36,7 @@ from pathogen_identification.utilities.utilities_general import (
     detect_id_columns, rename_columns_to_standard, simplify_name)
 from settings.default_software_project_sample import DefaultProjectSoftware
 from utils.software import Software
-from utils.utils import Utils, PathUtils
+from utils.utils import PathUtils, Utils
 
 ################################################################################
 ############                                      ##############################
@@ -1031,3 +1033,272 @@ def create_televir_igv_report(teleflu_project_pk: int, leaf_pk: int) -> bool:
     except Exception as e:
         print(e)
         return False
+
+
+##### excise map selected
+PRIMARY_MAPPED_EXCLUDE = "0x904"  # unmapped | secondary | supplementary
+NAME_RE = re.compile(r"[A-Za-z0-9._-]+")
+
+
+def fasta_lengths(path: str) -> Dict[str, int]:
+    """Contig lengths from one streaming pass; sequence is not kept in memory."""
+    lengths: Dict[str, int] = {}
+    name: Optional[str] = None
+    n = 0
+    with open_text(path) as fh:
+        for line in fh:
+            line = line.strip()
+            if not line:
+                continue
+            if line.startswith(">"):
+                if name is not None:
+                    lengths[name] = n
+                name = line[1:].split()[0]
+                n = 0
+            else:
+                n += len(line)
+    if name is not None:
+        lengths[name] = n
+    if not lengths:
+        raise ValueError(f"no sequences in {path}")
+    return lengths
+
+
+def read_fasta(path: str) -> Dict[str, str]:
+    seqs: Dict[str, str] = {}
+    name: Optional[str] = None
+    chunks: List[str] = []
+    with open_text(path) as fh:
+        for line in fh:
+            line = line.strip()
+            if not line:
+                continue
+            if line.startswith(">"):
+                if name is not None:
+                    seqs[name] = "".join(chunks)
+                name = line[1:].split()[0]
+                chunks = []
+            else:
+                chunks.append(line)
+    if name is not None:
+        seqs[name] = "".join(chunks)
+    if not seqs:
+        raise ValueError(f"no sequences in {path}")
+    return seqs
+
+
+def write_fasta(path: str, records: Iterable[Tuple[str, str]], width: int = 60) -> None:
+    with open(path, "w") as fh:
+        for name, seq in records:
+            fh.write(f">{name}\n")
+            for i in range(0, len(seq), width):
+                fh.write(seq[i:i + width] + "\n")
+
+
+def read_group_arg(sample: str) -> str:
+    """bwa -R argument (bwa expands the literal \\t escapes)."""
+    return f"@RG\\tID:{sample}\\tSM:{sample}\\tPL:ILLUMINA"
+
+
+class Mapper(ABC):
+    """Interface any aligner must implement. Pipeline only talks to this."""
+
+    name: str = "abstract"
+
+    @abstractmethod
+    def index(self, ref_fasta: str) -> None:
+        """Build the aligner index for ref_fasta."""
+
+    @abstractmethod
+    def align(self, ref_fasta: str, reads: List[str], out_bam: str,
+              read_group: str, threads: int) -> None:
+        """Align reads (1 file = single-end, 2 files = paired) and write a sorted BAM."""
+
+
+class BwaMemMapper(Mapper):
+    name = "bwa-mem"
+
+    def index(self, ref_fasta: str) -> None:
+        run(["bwa", "index", ref_fasta])
+
+    def align(self, ref_fasta: str, reads: List[str], out_bam: str,
+              read_group: str, threads: int) -> None:
+        mem = subprocess.Popen(
+            ["bwa", "mem", "-t", str(threads), "-R", read_group, ref_fasta, *reads],
+            stdout=subprocess.PIPE,
+        )
+        log("run: bwa mem ... " + " ".join(reads))
+        sort = subprocess.Popen(
+            ["samtools", "sort", "-@", str(threads), "-o", out_bam, "-"],
+            stdin=mem.stdout,
+        )
+        assert mem.stdout is not None
+        mem.stdout.close()
+        sort_rc = sort.wait()
+        mem_rc = mem.wait()
+        if mem_rc != 0 or sort_rc != 0:
+            raise RuntimeError(f"alignment failed (bwa rc={mem_rc}, sort rc={sort_rc})")
+
+
+# ---------------------------------------------------------------- utilities
+import gzip
+import subprocess
+import sys
+from typing import Dict, Iterable, List, Optional, Tuple
+
+
+def log(msg: str) -> None:
+    print(f"[extract_remap] {msg}", file=sys.stderr)
+
+
+def run(cmd: List[str]) -> None:
+    log("run: " + " ".join(cmd))
+    subprocess.run(cmd, check=True)
+
+
+def open_text(path: str):
+    return gzip.open(path, "rt") if path.endswith(".gz") else open(path, "r")
+
+def samtools_faidx(fasta: str) -> None:
+    run(["samtools", "faidx", fasta])
+
+
+def samtools_index(bam: str) -> None:
+    run(["samtools", "index", bam])
+
+MAPPERS: Dict[str, type] = {BwaMemMapper.name: BwaMemMapper}
+DEFAULT_MAPPER = BwaMemMapper.name
+from pathogen_identification.utilities.utilities_pipeline import (
+    SoftwareTreeUtils, Utils_Manager)
+from pathogen_identification.utilities.utilities_views import teleflu_node_info
+from utils.utils import Utils
+
+
+def create_televir_excized_igv_report(teleflu_project_pk: int, leaf_pk: int) -> bool:
+
+    teleflu_project = TeleFluProject.objects.get(pk=teleflu_project_pk)
+    try:
+        teleflu_mapping = TelefluMapping.objects.get(
+            teleflu_project=teleflu_project, leaf__pk=leaf_pk
+        )
+    except TelefluMapping.DoesNotExist:
+        return False
+    except TelefluMapping.MultipleObjectsReturned:
+        teleflu_mapping = TelefluMapping.objects.filter(
+            teleflu_project=teleflu_project, leaf__pk=leaf_pk
+        ).first()
+    ### get reference
+    teleflu_reference = teleflu_project.raw_reference
+
+    if teleflu_reference is None or teleflu_mapping is None:
+        return False
+    
+    if teleflu_mapping.leaf is None:
+        return False
+
+    # televir_reference
+    teleflu_refs = teleflu_project.televir_references
+
+    if teleflu_refs is None:
+        return False
+
+    accid_list = [ref.accid for ref in teleflu_refs if ref.accid]
+    accid_list_simple = [simplify_name(accid) for accid in accid_list]
+
+    # samples
+    televir_project_samples = teleflu_mapping.mapped_samples
+    sample_dict = {}
+
+    ### get sample files
+    from pathogen_identification.models import ParameterSet
+    from pathogen_identification.utilities.utilities_views import \
+        SampleReadsRetrieve
+
+    for sample in televir_project_samples:
+
+        ref_select = filter_reference_maps_select(sample, leaf_pk, accid_list_simple)
+        sample_reads_retrieve = SampleReadsRetrieve(sample.sample)
+        parameter_set = parameter_set = ParameterSet.objects.get(leaf__pk = leaf_pk, sample=sample.sample)
+        processed_sample_reads = sample_reads_retrieve.parameter_set_processed_reads(parameter_set)
+        if processed_sample_reads is not None: 
+            processed_sample_reads = processed_sample_reads[0]
+            reads1 = processed_sample_reads.processed_path_r1
+            reads2 = processed_sample_reads.processed_path_r2
+        
+        else:
+            reads1 = sample.sample.path_name_1
+            reads2 = sample.sample.path_name_2
+
+        if ref_select is None:
+            continue
+
+        sample_dict[sample.pk] = {
+            "name": sample.name,
+            "bam_file": ref_select.bam_file_path,
+            "bam_file_index": ref_select.bai_file_path,
+            "vcf_file": ref_select.vcf,
+            "sample": sample,
+            "reads": [reads1, reads2] if reads2 else [reads1],
+        }
+
+    ### merge vcf files
+    if len(sample_dict) == 0:
+        return False
+    
+    if teleflu_mapping.mapping_directory is None:
+        return False
+    
+    os.makedirs(teleflu_mapping.excise_directory, exist_ok=True)
+
+    utils_manager = Utils_Manager()
+    params_df = utils_manager.get_leaf_parameters(teleflu_mapping.leaf)
+    node_info = teleflu_node_info(params_df, teleflu_mapping.leaf)
+    reference_file = teleflu_reference.file_path
+    if reference_file is None:
+        return False
+    if not os.path.exists(reference_file):
+        return False
+    
+    from settings.constants_settings import ConstantsSettings as CS
+    mapping_software = node_info.get(CS.PIPELINE_NAME_remapping, {}).get("command_dict", {})
+    for software_name, software_parameters in mapping_software.items():
+        if software_name == "bwa":
+            mapper = BwaMemMapper()
+            break
+
+    # 
+    utils: Utils = Utils()
+    outdir_job = utils.get_temp_dir()
+    stream_threshold = 100  # MB
+    ### Begin excise
+
+
+    ref_mb = os.path.getsize(reference_file) / (1024 * 1024)
+    streaming = ref_mb > stream_threshold
+    if streaming:
+        lengths = fasta_lengths(reference_file)
+        ref = None
+        log(f"reference {ref_mb:.1f} MB > threshold: streaming mode")
+    else:
+        ref = read_fasta(reference_file)
+        lengths = {name: len(seq) for name, seq in ref.items()}
+        log(f"reference {ref_mb:.1f} MB <= threshold: in-memory mode")
+
+    # 1. coverage BAM per sample: given, or first-pass mapping to the full reference
+    if any(s.bam is None for s in samples):
+        log("samples without bam: mapping them to the full reference first")
+        mapper.index(reference_file)
+    
+    sample_bams: Dict[str, str] = {}
+    for s in samples:
+        sdir = os.path.join(args.outdir, s.name)
+        os.makedirs(sdir, exist_ok=True)
+        if s.bam is not None:
+            sample_bams[s.name] = s.bam
+            log(f"{s.name}: coverage source {s.bam}")
+        else:
+            bam = os.path.join(sdir, "first_pass.bam")
+            mapper.align(args.ref, s.reads, bam, read_group_arg(s.name), args.threads)
+            samtools_index(bam)
+            sample_bams[s.name] = bam
+            log(f"{s.name}: first-pass mapping -> {bam}")

@@ -533,6 +533,8 @@ class Read_class:
             depleted_dir, self.base_filename + ".depleted.fastq.gz"
         )
         self.current_status = "raw"
+        self.is_enriched = False
+        self.is_depleted = False
         self.read_number_raw = self.get_current_fastq_read_number()
         self.read_number_clean = 0
         self.read_number_enriched = 0
@@ -693,7 +695,8 @@ class Read_class:
 
         if len(read_list) > 0:
             self.read_filter_move(read_list, self.enriched)
-            self.is_enriched()
+            self.set_enriched()
+            self.is_enriched = True
 
         reads_end = self.get_current_fastq_read_number()
 
@@ -708,10 +711,11 @@ class Read_class:
 
         read_list_to_keep = list(set(current_reads) - set(read_list))
 
-        if len(read_list) > 0:
+        if len(read_list_to_keep) > 0:
             self.read_filter_move(read_list_to_keep, self.depleted)
             self.remove_duplicate_reads()
-            self.is_depleted()
+            self.set_depleted()
+            self.is_depleted = True
 
         reads_end = self.get_current_fastq_read_number()
 
@@ -726,7 +730,7 @@ class Read_class:
         self.current_status = self.STATUS_CLEAN
         self.filepath = os.path.dirname(self.current)
 
-    def is_enriched(self):
+    def set_enriched(self):
         """
         Set current status to enriched.
         """
@@ -736,7 +740,7 @@ class Read_class:
         self.filepath = os.path.dirname(self.current)
         self.read_number_filtered = self.read_number_enriched
 
-    def is_depleted(self):
+    def set_depleted(self):
         """
         Set current status to depleted.
         """
@@ -834,13 +838,13 @@ class Read_class:
         """
         Get cached number of reads in current fastq file."""
 
-        if self.current_status == "raw":
+        if self.current_status == self.STATUS_RAW:
             return self.read_number_raw
-        elif self.current_status == "clean":
+        elif self.current_status == self.STATUS_CLEAN:
             return self.read_number_clean
-        elif self.current_status == "enriched":
+        elif self.current_status == self.STATUS_ENRICHED:
             return self.read_number_enriched
-        elif self.current_status == "depleted":
+        elif self.current_status == self.STATUS_DEPLETED:
             return self.read_number_depleted
         else:
             return 0
@@ -849,20 +853,27 @@ class Read_class:
         """
         Export reads to directory.
         """
+        print("##################### Exporting reads to directory: %s" % directory)
         if not self.exists:
             return
 
         if not os.path.isdir(directory):
             os.makedirs(directory)
+        
+        print("# Exporting reads to: %s" % directory)
+        print("# Current reads: %s" % self.current)
 
         final_current_file = os.path.join(directory, os.path.basename(self.current))
-
+        print("# Exporting reads to: %s" % final_current_file)
+        print(os.path.exists(final_current_file))
+        print(os.path.exists(self.current))
         if os.path.exists(self.current):
             if os.path.exists(final_current_file) is False:
-
                 shutil.copy(self.current, directory)
 
         self.current = final_current_file
+
+        print("current status: %s" % self.current_status)
 
         if self.current_status == self.STATUS_CLEAN:
             self.clean = os.path.join(directory, os.path.basename(self.clean))
@@ -872,6 +883,7 @@ class Read_class:
 
         if self.current_status == self.STATUS_DEPLETED:
             self.depleted = os.path.join(directory, os.path.basename(self.depleted))
+
 
         self.filepath = self.current
 

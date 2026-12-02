@@ -61,7 +61,7 @@ urlpatterns = [
     path(
         "map-teleflu-workflow-samples",
         PIajax_views.map_teleflu_workflow_samples,
-        name="map_workflow_to_samples",
+        name="map_workflow_to_reference",
     ),
     re_path(
         r"teleflu-televir-connect",

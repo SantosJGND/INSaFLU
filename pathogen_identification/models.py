@@ -1616,8 +1616,22 @@ class TelefluMapping(models.Model):
 
     @property
     def mapping_directory(self):
+        if self.leaf is None:
+            return None
+        if self.teleflu_project is None:
+            return None
         return os.path.join(
             self.teleflu_project.project_teleflu_directory, str(self.leaf.id_str)
+        )
+    
+    @property
+    def excise_directory(self):
+        if self.leaf is None:
+            return None
+        if self.teleflu_project is None:
+            return None
+        return os.path.join(
+            self.teleflu_project.project_teleflu_directory, str(self.leaf.id_str), "excision"
         )
 
     @property

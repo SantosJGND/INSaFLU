@@ -1024,58 +1024,8 @@ class MainPage(BaseBreadcrumbMixin, LoginRequiredMixin, generic.CreateView):
         return context
 
 
-def excise_paths_leaf_last(string_with_paths):
-    """
-    if the string has paths, find / and return the last
-    """
-    split_space = string_with_paths.split(" ")
-    new_string = ""
-    if len(split_space) > 1:
-        for word in split_space:
-            new_word = word
-            if "/" in word:
-                new_word = word.split("/")[-1]
-            new_string += new_word + " "
-        return new_string
-    else:
-        return string_with_paths
 
-
-def teleflu_node_info(node, params_df, node_pk):
-    node_info = {
-        "pk": node_pk,
-        "node": node,
-        "modules": [],
-    }
-
-    for pipeline_step in CS.vect_pipeline_televir_workflows_display:
-
-        acronym = [x[0] for x in pipeline_step.split(" ")]
-        acronym = "".join(acronym).upper()
-        params = params_df[params_df.module == pipeline_step].to_dict("records")
-
-        for block in params:  # if there are parameters for this module
-            software = block.get("software")
-            software = software.split("_")[0]
-
-            params = block.get("value")
-            params = excise_paths_leaf_last(block.get("value"))
-            params = f"{software} {params}"
-
-            node_info["modules"].append(
-                {
-                    "module": pipeline_step,
-                    "parameters": params,
-                    "short_name": acronym,
-                    "available": (
-                        "software_on"
-                        if pipeline_step in params_df.module.values
-                        else "software_off"
-                    ),
-                }
-            )
-    
-    return node_info
+from pathogen_identification.utilities.utilities_views import teleflu_node_info
 
 
 class TelefluProjectView(BaseBreadcrumbMixin, LoginRequiredMixin, generic.CreateView):

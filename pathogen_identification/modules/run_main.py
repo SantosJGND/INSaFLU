@@ -1384,8 +1384,8 @@ class RunMainTree_class(Run_Deployment_Methods):
                     self.sample.r2.enriched_exo = r2_proc
                     shutil.copy(r2_proc, self.sample.r2.enriched)
                 print("Enriched reads retrieved")
-                self.sample.r1.is_enriched()
-                self.sample.r2.is_enriched()
+                self.sample.r1.set_enriched()
+                self.sample.r2.set_enriched()
 
             else:
                 self.deploy_EN()
@@ -1399,7 +1399,7 @@ class RunMainTree_class(Run_Deployment_Methods):
                 + str(self.sample.r1.get_current_fastq_read_number())
             )
 
-            self.enrichment_performed = True
+            self.enrichment_performed = any([self.sample.r1.is_enriched, self.sample.r2.is_enriched])
 
         if self.depletion:
 
@@ -1418,8 +1418,8 @@ class RunMainTree_class(Run_Deployment_Methods):
                     self.sample.r2.depleted_exo = r2_proc
                     shutil.copy(r2_proc, self.sample.r2.depleted)
 
-                self.sample.r1.is_depleted()
-                self.sample.r2.is_depleted()
+                self.sample.r1.set_depleted()
+                self.sample.r2.set_depleted()
                 self.depletion_drone.deployed = True
 
             else:
@@ -1436,7 +1436,7 @@ class RunMainTree_class(Run_Deployment_Methods):
                 self.sample.r1.deplete(self.depletion_drone.classified_reads_list)
                 self.sample.r2.deplete(self.depletion_drone.classified_reads_list)
 
-            self.depletion_performed = True
+            self.depletion_performed = any([self.sample.r1.is_depleted, self.sample.r2.is_depleted])
 
         self.Update_exec_time()
         self.generate_output_data_classes()

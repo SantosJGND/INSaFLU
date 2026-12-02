@@ -2153,47 +2153,7 @@ def excise_paths_leaf_last(string_with_paths: str):
     else:
         return string_with_paths
 
-
-def teleflu_node_info(params_df, leaf: SoftwareTreeNode):
-
-    node_info = {
-        "pk": leaf.pk,
-        "node": f"{leaf.software_tree.global_index}-{leaf.tree_index}",
-        "tree": leaf.software_tree.global_index,
-        "modules": [],
-    }
-
-    for pipeline_step in CS.vect_pipeline_televir_workflows_display:
-        acronym = [x[0] for x in pipeline_step.split(" ")]
-        acronym = "".join(acronym).upper()
-        params = params_df[params_df.module == pipeline_step].to_dict("records")
-        total_params = []
-        for param in params:
-            
-            software = param.get("software_name", "")
-            software = software.split("_")[0]
-
-            param_value = param.get("value", "")
-            param_value = excise_paths_leaf_last(param_value)
-            param_value = f"{software} {param_value}"
-            total_params.append(param_value)
-        
-        total_params = " | ".join(total_params)
-
-        node_info["modules"].append(
-            {
-                "module": pipeline_step,
-                "parameters": total_params,
-                "short_name": acronym,
-                "available": (
-                    "software_on"
-                    if pipeline_step in params_df.module.values
-                    else "software_off"
-                ),
-            }
-        )
-
-    return node_info
+from pathogen_identification.utilities.utilities_views import teleflu_node_info
 
 
 @login_required
@@ -2276,6 +2236,7 @@ def load_teleflu_workflows(request):
 @login_required
 @require_POST
 def map_teleflu_workflow_samples(request):
+    data = {"is_ok": False, "is_error": False, "is_empty": False}
 
     if request.headers.get("x-requested-with") == "XMLHttpRequest":
 
@@ -2327,7 +2288,7 @@ def map_teleflu_workflow_samples(request):
             return JsonResponse(data)
 
         data["is_ok"] = True
-        return JsonResponse(data)
+    return JsonResponse(data)
 
 
 @login_required
@@ -2335,8 +2296,10 @@ def map_teleflu_workflow_samples(request):
 def stack_igv_teleflu_workflow(request):
     """
     create insaflu project associated with teleflu map project"""
+
+    data = {"is_ok": False, "is_error": False, "exists": False, "running": False}
+
     if request.headers.get("x-requested-with") == "XMLHttpRequest":
-        data = {"is_ok": False, "is_error": False, "exists": False, "running": False}
         teleflu_project_id = int(request.POST["project_id"])
         mapping_id = int(request.POST["workflow_id"])
 
@@ -2375,7 +2338,7 @@ def stack_igv_teleflu_workflow(request):
             print(e)
             data["is_error"] = True
 
-        return JsonResponse(data)
+    return JsonResponse(data)
 
 
 @login_required

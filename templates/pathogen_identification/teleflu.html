@@ -119,7 +119,7 @@
                                 <div class="step-container">
 
                                 {% for step in workflow.modules %}
-                                    <span class="step-circle {{ step.available }}" title="{{ step.module }}" data-parameters="{{ step.parameters }}" onclick="showParameters(this)">{{ step.short_name }}</span>
+                                    <span class="step-circle {{ step.available }}" title="{{ step.module }}" data-parameters="{{ step.commands }}" onclick="showParameters(this)">{{ step.short_name }}</span>
                                     <div class="parameters-container" ></div>
                                 {% endfor %}
                                 </div>
@@ -157,7 +157,7 @@
             <div class="modal-footer" id="id-modal-footer-remove">
                 <button id="id-cancel-button" type="button" class="btn btn-secondary" data-dismiss="modal"
                     aria-hidden="true">Cancel</button>
-                <button id="id-map-button" type="button" class="btn btn-primary" data-dismiss="modal" mapping-url="{% url 'map_workflow_to_samples' %}"
+                <button id="id-map-button" type="button" class="btn btn-primary" data-dismiss="modal" mapping-url="{% url 'map_workflow_to_reference' %}"
                     aria-hidden="true">Map</button>
             </div>
         </div>
