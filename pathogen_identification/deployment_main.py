@@ -281,12 +281,20 @@ class PathogenIdentification_SingleDeployment(PathogenIdentificationDeploymentCo
 
         self.pipeline_index = pipeline_index
         self.pk = pk
-        self.parameter_set = ParameterSet.objects.get(pk=pk)
 
-        if self.parameter_set.leaf is None:
+        try:
+            parameter_set = ParameterSet.objects.get(pk=pk)
+        except ParameterSet.DoesNotExist:
+            raise Exception(f"Parameter set with pk {pk} does not exist")
+
+        if parameter_set.leaf is None:
             raise Exception("Parameter set leaf is None")
+        if parameter_set.leaf.software_tree is None:
+            raise Exception("Parameter set software tree is None")
 
-        self.tree_makup = self.parameter_set.leaf.software_tree.global_index
+        self.parameter_set = parameter_set
+
+        #self.tree_makup = self.parameter_set.leaf.software_tree.global_index
 
     @property
     def pipeline_type(self):
@@ -300,15 +308,18 @@ class PathogenIdentification_SingleDeployment(PathogenIdentificationDeploymentCo
 
         software_tree_utils = SoftwareTreeUtils(self.project.owner, self.project)
 
-        all_paths = software_tree_utils.get_all_technology_pipelines(pipeline_type=self.pipeline_type)
-        print("all_paths", all_paths)
-
-        pipeline_tree = software_tree_utils.query_software_default_tree(global_index=self.tree_makup)
-        all_paths = pipeline_tree.get_all_graph_paths()
+        software_tree = self.parameter_set.leaf.software_tree
+        if software_tree is None:
+            print("Software tree is None")
+            return False
         
+        pipeline_tree = software_tree_utils.software_pipeline_tree(software_tree)
+        all_paths = pipeline_tree.get_all_graph_paths()
+
         if not all_paths:
             print("No paths found in pipeline tree")
             return False
+        
         converted_index = pipeline_tree.match_node_to_index(self.parameter_set.leaf)
 
         self.run_params_db = all_paths.get(converted_index, pd.DataFrame(columns = ["module", "parameter", "value"]))
