@@ -1461,82 +1461,6 @@ def sort_report_sample(request):
 
 @login_required
 @require_POST
-def teleflu_igv_create(request):
-    if request.headers.get("x-requested-with") == "XMLHttpRequest":
-        data = {"is_ok": False, "is_deployed": False}
-
-        teleflu_project_pk = int(request.POST["pk"])
-        teleflu_project = TeleFluProject.objects.get(pk=teleflu_project_pk)
-        insaflu_project = teleflu_project.insaflu_project
-
-        ### get reference
-        reference = teleflu_project.reference
-        if reference is None:
-            return JsonResponse(data)
-
-        reference_file = reference.get_reference_fasta(TypePath.MEDIA_ROOT)
-
-        samples = InsafluProjectSample.objects.filter(project=insaflu_project)
-        # samples= [sample.sample for sample in samples]
-        sample_dict = {}
-
-        ### get sample files
-        default_project_software = DefaultProjectSoftware()
-
-        for sample in samples:
-
-            software_mdcg = (
-                default_project_software.get_project_sample_mdcg_software_name(sample)
-            )
-
-            bam_file = sample.get_file_output(
-                TypePath.MEDIA_ROOT, FileType.FILE_BAM, software_mdcg
-            )
-            bam_file_index = sample.get_file_output(
-                TypePath.MEDIA_ROOT,
-                FileType.FILE_BAM_BAI,
-                software_mdcg,
-            )
-            vcf_file = sample.get_file_output(
-                TypePath.MEDIA_ROOT, FileType.FILE_VCF, software_mdcg
-            )
-
-            if bam_file and bam_file_index and vcf_file:
-                sample_dict[sample.sample.pk] = {
-                    "name": sample.sample.name,
-                    "bam_file": bam_file,
-                    "bam_file_index": bam_file_index,
-                    "vcf_file": vcf_file,
-                }
-
-        ### merge vcf files
-        televir_bioinf = TelevirBioinf()
-        vcf_files = [files["vcf_file"] for sample_pk, files in sample_dict.items()]
-        group_vcf = teleflu_project.project_vcf
-        stacked_html = teleflu_project.project_igv_report_media
-
-        os.makedirs(teleflu_project.project_vcf_directory, exist_ok=True)
-
-        merged_success = televir_bioinf.merge_vcf_files(vcf_files, group_vcf)
-
-        try:
-
-            televir_bioinf.create_igv_report(
-                reference_file,
-                vcf_file=group_vcf,
-                tracks=sample_dict,
-                output_html=stacked_html,
-            )
-
-        except Exception as e:
-            print(e)
-            return JsonResponse(data)
-
-        return JsonResponse(data)
-
-
-@login_required
-@require_POST
 def create_insaflu_reference_from_filemap(request):
     if request.headers.get("x-requested-with") == "XMLHttpRequest":
         data = {"is_ok": False, "exists": False}
@@ -2153,47 +2077,7 @@ def excise_paths_leaf_last(string_with_paths: str):
     else:
         return string_with_paths
 
-
-def teleflu_node_info(params_df, leaf: SoftwareTreeNode):
-
-    node_info = {
-        "pk": leaf.pk,
-        "node": f"{leaf.software_tree.global_index}-{leaf.tree_index}",
-        "tree": leaf.software_tree.global_index,
-        "modules": [],
-    }
-
-    for pipeline_step in CS.vect_pipeline_televir_workflows_display:
-        acronym = [x[0] for x in pipeline_step.split(" ")]
-        acronym = "".join(acronym).upper()
-        params = params_df[params_df.module == pipeline_step].to_dict("records")
-        total_params = []
-        for param in params:
-            
-            software = param.get("software_name", "")
-            software = software.split("_")[0]
-
-            param_value = param.get("value", "")
-            param_value = excise_paths_leaf_last(param_value)
-            param_value = f"{software} {param_value}"
-            total_params.append(param_value)
-        
-        total_params = " | ".join(total_params)
-
-        node_info["modules"].append(
-            {
-                "module": pipeline_step,
-                "parameters": total_params,
-                "short_name": acronym,
-                "available": (
-                    "software_on"
-                    if pipeline_step in params_df.module.values
-                    else "software_off"
-                ),
-            }
-        )
-
-    return node_info
+from pathogen_identification.utilities.utilities_views import teleflu_node_info
 
 
 @login_required
@@ -2208,7 +2092,7 @@ def load_teleflu_workflows(request):
         teleflu_project_pk = int(request.GET["project_id"])
 
         utils_manager = Utils_Manager()
-
+        from pathogen_identification.models import TeleFluMappingExcized
         mappings = TelefluMapping.objects.filter(teleflu_project__pk=teleflu_project_pk)
         teleflu_project = TeleFluProject.objects.get(pk=teleflu_project_pk)
         mapping_workflows = []
@@ -2221,10 +2105,11 @@ def load_teleflu_workflows(request):
 
                 params_df = utils_manager.get_leaf_parameters(mapping.leaf)
                 node_info = teleflu_node_info(params_df, mapping.leaf)
+                excision_success = TeleFluMappingExcized.objects.filter(teleflu_mapping=mapping, is_successful=True).exists()
+                node_info["excision_success"] = excision_success
                 
 
                 samples_mapped = mapping.mapped_samples
-
                 samples_stacked = mapping.stacked_samples_televir
                 node_info["running_or_queued"] = mapping.queued_or_running_mappings_exist
                 node_info["pk"] = mapping.pk
@@ -2276,6 +2161,7 @@ def load_teleflu_workflows(request):
 @login_required
 @require_POST
 def map_teleflu_workflow_samples(request):
+    data = {"is_ok": False, "is_error": False, "is_empty": False}
 
     if request.headers.get("x-requested-with") == "XMLHttpRequest":
 
@@ -2327,7 +2213,7 @@ def map_teleflu_workflow_samples(request):
             return JsonResponse(data)
 
         data["is_ok"] = True
-        return JsonResponse(data)
+    return JsonResponse(data)
 
 
 @login_required
@@ -2335,8 +2221,10 @@ def map_teleflu_workflow_samples(request):
 def stack_igv_teleflu_workflow(request):
     """
     create insaflu project associated with teleflu map project"""
+
+    data = {"is_ok": False, "is_error": False, "exists": False, "running": False}
+
     if request.headers.get("x-requested-with") == "XMLHttpRequest":
-        data = {"is_ok": False, "is_error": False, "exists": False, "running": False}
         teleflu_project_id = int(request.POST["project_id"])
         mapping_id = int(request.POST["workflow_id"])
 
@@ -2375,7 +2263,7 @@ def stack_igv_teleflu_workflow(request):
             print(e)
             data["is_error"] = True
 
-        return JsonResponse(data)
+    return JsonResponse(data)
 
 
 @login_required

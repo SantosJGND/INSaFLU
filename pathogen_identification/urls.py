@@ -39,6 +39,11 @@ urlpatterns = [
         name="teleflu_workflow_igv",
     ),
     path(
+        "teleflu_project/teleflu_excized_igv/<int:pk>",
+        PIviews.TelefluExcizedMappingIGV.as_view(),
+        name="teleflu_excized_igv",
+    ),
+    path(
         "teleflu_project/teleflu_mapping_files/<int:pk>",
         PIviews.get_mapping_bams_zip,
         name="teleflu_mapping_files",
@@ -61,7 +66,7 @@ urlpatterns = [
     path(
         "map-teleflu-workflow-samples",
         PIajax_views.map_teleflu_workflow_samples,
-        name="map_workflow_to_samples",
+        name="map_workflow_to_reference",
     ),
     re_path(
         r"teleflu-televir-connect",
@@ -242,11 +247,6 @@ urlpatterns = [
         "Refereces/teleflu_references",
         PIajax_views.create_insaflu_reference_from_filemap,
         name="create_teleflu_reference",
-    ),
-    path(
-        "Refereces/igv_teleflu_references",
-        PIajax_views.teleflu_igv_create,
-        name="create_teleflu_igv_reference",
     ),
     path(
         "Projects/televir_project_create",

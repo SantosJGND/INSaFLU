@@ -165,7 +165,6 @@ class Command(BaseCommand):
                 for sample, runs in submission_dict.items():
                     for run in runs:
                         run.Submit()
-
                 # graph_progress.generate_graph()
                 set_control_reports(project.pk)
 
@@ -189,10 +188,28 @@ class Command(BaseCommand):
         except Exception as e:
             print(e)
             from pathogen_identification.models import RawReference
+
+            ### Update RawReference status to fail
             references = RawReference.objects.filter(run = mapping_run)
             for reference in references:
                 reference.update_raw_reference_status_fail()
 
+            ### Update ParameterSet status to fail
+            parameter_set = ParameterSet.objects.filter(
+                sample=target_sample,
+                leaf=matched_path_node,
+                project=project,
+            ).first()
+            if parameter_set is not None:
+                parameter_set.status = ParameterSet.STATUS_ERROR
+                parameter_set.save()
+            
+
+            ### Update RunMain status to fail
+            mapping_run.status = RunMain.STATUS_ERROR
+            mapping_run.save()
+
+            ### Update ProcessControler status to fail
             process_SGE.set_process_controler(
                 user,
                 process_controler.get_name_televir_sample_mapping(
@@ -202,6 +219,7 @@ class Command(BaseCommand):
                 ProcessControler.FLAG_ERROR,
             )
 
+            ### Create compound references for the sample for what was generated before the error
             reference_utils = RawReferenceUtils(target_sample)
             _ = reference_utils.create_compound_references()
 
