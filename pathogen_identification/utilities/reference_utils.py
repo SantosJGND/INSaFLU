@@ -2,6 +2,7 @@ import logging
 import ntpath
 import os
 import re
+import shutil
 import time
 from abc import ABC, abstractmethod
 from pathlib import Path
@@ -17,7 +18,8 @@ from django.core.files.temp import NamedTemporaryFile
 from django.db import transaction
 from django.db.models import Q
 
-from constants.constants import Constants, FileExtensions, FileType, TypePath
+from constants.constants import (Constants, FileExtensions, FileType,
+                                 Televir_Metadata_Constants, TypePath)
 from managing_files.models import ProcessControler
 from managing_files.models import ProjectSample as InsafluProjectSample
 from managing_files.models import Reference
@@ -1118,6 +1120,14 @@ class Mapper(ABC):
 class BwaMemMapper(Mapper):
     name = "bwa-mem"
 
+    def __init__(self):
+        televir_constants = Televir_Metadata_Constants()
+        self._bwa_bin = televir_constants.get_software_binary("bwa")
+
+    @property
+    def bwa_bin(self) -> str:
+        return self._bwa_bin
+
     def index(self, ref_fasta: str) -> None:
         run(["bwa", "index", ref_fasta])
 
@@ -1139,7 +1149,184 @@ class BwaMemMapper(Mapper):
         if mem_rc != 0 or sort_rc != 0:
             raise RuntimeError(f"alignment failed (bwa rc={mem_rc}, sort rc={sort_rc})")
 
+    def align_ont(self, ref_fasta: str, reads: List[str], out_bam: str,
+              read_group: str, threads: int) -> None:
+        self.align(ref_fasta, reads, out_bam, read_group, threads)  # BWA-MEM does not have a specific ONT mode
 
+class Minimap2Mapper(Mapper):
+    name = "minimap2"
+
+    def __init__(self):
+        televir_constants = Televir_Metadata_Constants()
+        self._minimap2_bin = televir_constants.get_software_binary("minimap2")
+
+    @property
+    def minimap2_bin(self) -> str:
+        return self._minimap2_bin
+
+    def index(self, ref_fasta: str) -> None:
+        # minimap2 does not require a separate indexing step
+        pass
+
+    def align(self, ref_fasta: str, reads: List[str], out_bam: str,
+              read_group: str, threads: int) -> None:
+        mm2 = subprocess.Popen(
+            ["minimap2", "-t", str(threads), "-a", "-R", read_group, ref_fasta, *reads],
+            stdout=subprocess.PIPE,
+        )
+        log("run: minimap2 ... " + " ".join(reads))
+        sort = subprocess.Popen(
+            ["samtools", "sort", "-@", str(threads), "-o", out_bam, "-"],
+            stdin=mm2.stdout,
+        )
+        assert mm2.stdout is not None
+        mm2.stdout.close()
+        sort_rc = sort.wait()
+        mm2_rc = mm2.wait()
+        if mm2_rc != 0 or sort_rc != 0:
+            raise RuntimeError(f"alignment failed (minimap2 rc={mm2_rc}, sort rc={sort_rc})")
+
+    def align_ont(self, ref_fasta: str, reads: List[str], out_bam: str,
+              read_group: str, threads: int) -> None:
+        mm2 = subprocess.Popen(
+            ["minimap2", "-t", str(threads), "-a", "-x", "map-ont", "-R", read_group, ref_fasta, *reads],
+            stdout=subprocess.PIPE,
+        )
+        log("run: minimap2 ... " + " ".join(reads))
+        sort = subprocess.Popen(
+            ["samtools", "sort", "-@", str(threads), "-o", out_bam, "-"],
+            stdin=mm2.stdout,
+        )
+        assert mm2.stdout is not None
+        mm2.stdout.close()
+        sort_rc = sort.wait()
+        mm2_rc = mm2.wait()
+        if mm2_rc != 0 or sort_rc != 0:
+            raise RuntimeError(f"alignment failed (minimap2 rc={mm2_rc}, sort rc={sort_rc})")
+
+
+class Bowtie2Mapper(Mapper):
+    name = "bowtie2"
+
+    def __init__(self):
+        televir_constants = Televir_Metadata_Constants()
+        self._bowtie2_bin = televir_constants.get_software_binary("bowtie2")
+
+    @property
+    def bowtie2_bin(self) -> str:
+        return self._bowtie2_bin
+
+    def index(self, ref_fasta: str) -> None:
+        run(["bowtie2-build", ref_fasta, ref_fasta])
+
+    def align(self, ref_fasta: str, reads: List[str], out_bam: str,
+              read_group: str, threads: int) -> None:
+        bt2 = subprocess.Popen(
+            ["bowtie2", "-p", str(threads), "-x", ref_fasta, "-1", reads[0], "-2", reads[1], "--rg-id", read_group],
+            stdout=subprocess.PIPE,
+        )
+        log("run: bowtie2 ... " + " ".join(reads))
+        sort = subprocess.Popen(
+            ["samtools", "sort", "-@", str(threads), "-o", out_bam, "-"],
+            stdin=bt2.stdout,
+        )
+        assert bt2.stdout is not None
+        bt2.stdout.close()
+        sort_rc = sort.wait()
+        bt2_rc = bt2.wait()
+        if bt2_rc != 0 or sort_rc != 0:
+            raise RuntimeError(f"alignment failed (bowtie2 rc={bt2_rc}, sort rc={sort_rc})")
+
+    def align_ont(self, ref_fasta: str, reads: List[str], out_bam: str,
+              read_group: str, threads: int) -> None:
+        self.align(ref_fasta, reads, out_bam, read_group, threads)  # Bowtie2 does not have a specific ONT mode
+
+def bam_depth_rows(bam: str, keep: Optional[Set[str]] = None) -> Iterator[Tuple[str, int, int]]:
+    """Yield (contig, 1-based pos, depth) for positions with depth > 0, streamed.
+
+    If `keep` is given, only contigs in that set are yielded.
+    """
+    proc = subprocess.Popen(["samtools", "depth", bam], stdout=subprocess.PIPE, text=True)
+    assert proc.stdout is not None
+    for line in proc.stdout:
+        contig, pos, depth = line.rstrip("\n").split("\t")
+        if keep is not None and contig not in keep:
+            continue
+        yield contig, int(pos), int(depth)
+    if proc.wait() != 0:
+        raise RuntimeError("samtools depth failed")
+
+
+def covered_runs(rows: Iterable[Tuple[str, int, int]], min_depth: int) -> List[Tuple[str, int, int]]:
+    """Collapse per-base depth into contiguous (contig, start, end) runs, 1-based inclusive."""
+    runs: List[List] = []
+    cur: Optional[List] = None
+    for contig, pos, depth in rows:
+        if depth < min_depth:
+            continue
+        if cur is not None and cur[0] == contig and pos == cur[2] + 1:
+            cur[2] = pos
+        else:
+            if cur is not None:
+                runs.append(cur)
+            cur = [contig, pos, pos]
+    if cur is not None:
+        runs.append(cur)
+    return [(c, s, e) for c, s, e in runs]
+
+
+def pad_and_merge(runs: List[Tuple[str, int, int]], lengths: Dict[str, int],
+                  flank: int) -> List[Tuple[str, int, int]]:
+    """Pad runs by `flank`, clamp to contig bounds, merge overlapping or adjacent intervals.
+
+    Runs from several samples can be passed together; the result is their union.
+    Only contigs present in `lengths` are emitted, in that order.
+    """
+    by_contig: Dict[str, List[Tuple[int, int]]] = {}
+    for contig, s, e in runs:
+        by_contig.setdefault(contig, []).append((max(1, s - flank), min(lengths[contig], e + flank)))
+    out: List[Tuple[str, int, int]] = []
+    for contig in lengths:  # keep reference order
+        merged: List[List[int]] = []
+        for s, e in sorted(by_contig.get(contig, [])):
+            if merged and s <= merged[-1][1] + 1:
+                merged[-1][1] = max(merged[-1][1], e)
+            else:
+                merged.append([s, e])
+        out.extend((contig, s, e) for s, e in merged)
+    return out
+
+def write_bed(path: str, intervals: List[Tuple[str, int, int]], spacer: int = 0) -> None:
+    """Coordinate map from subset to original reference, one line per interval.
+
+    Columns (0-based, half-open): subset contig, subset start, subset end,
+    original contig, original start, original end. Subset contigs are the original
+    contig names; each contig's intervals are concatenated in the order given here,
+    with `spacer` N bases between consecutive intervals (not counted in any row).
+    """
+    with open(path, "w") as fh:
+        fh.write("#subset_contig\tsubset_start\tsubset_end\torig_contig\torig_start\torig_end\n")
+        for contig, ivs in group_by_contig(intervals):
+            offset = 0
+            for i, (s, e) in enumerate(ivs):
+                if i > 0:
+                    offset += max(spacer, 0)
+                length = e - s + 1
+                fh.write(f"{contig}\t{offset}\t{offset + length}\t{contig}\t{s - 1}\t{e}\n")
+                offset += length
+
+
+def write_empty_bam(out_bam: str, fai: str, read_group: str) -> None:
+    """Write a header-only, coordinate-sorted BAM with @SQ lines from a .fai file."""
+    lines = ["@HD\tVN:1.6\tSO:coordinate"]
+    with open(fai) as fh:
+        for line in fh:
+            fields = line.rstrip("\n").split("\t")
+            lines.append(f"@SQ\tSN:{fields[0]}\tLN:{fields[1]}")
+    lines.append(read_group.replace("\\t", "\t"))
+    log(f"writing empty BAM: {out_bam}")
+    subprocess.run(["samtools", "view", "-b", "-o", out_bam, "-"],
+                   input="\n".join(lines) + "\n", text=True, check=True)
 # ---------------------------------------------------------------- utilities
 import gzip
 import subprocess
@@ -1159,6 +1346,30 @@ def run(cmd: List[str]) -> None:
 def open_text(path: str):
     return gzip.open(path, "rt") if path.endswith(".gz") else open(path, "r")
 
+
+def read_name(header: str) -> str:
+    """Normalise a FASTQ header or BAM QNAME to a shared read name."""
+    name = header.lstrip("@>").split()[0]
+    if name.endswith("/1") or name.endswith("/2"):
+        name = name[:-2]
+    return name
+
+
+def filter_fastq(src: str, dst: str, keep: Set[str]) -> int:
+    """Write records whose name is in `keep`. Pairs share names, so both mates are kept."""
+    kept = 0
+    with open_text(src) as fin, gzip.open(dst, "wt") as fout:
+        while True:
+            rec = [fin.readline() for _ in range(4)]
+            if not rec[0]:
+                break
+            if any(not line for line in rec):
+                raise ValueError(f"truncated FASTQ record in {src}")
+            if read_name(rec[0]) in keep:
+                fout.writelines(rec)
+                kept += 1
+    return kept
+
 def samtools_faidx(fasta: str) -> None:
     run(["samtools", "faidx", fasta])
 
@@ -1166,12 +1377,154 @@ def samtools_faidx(fasta: str) -> None:
 def samtools_index(bam: str) -> None:
     run(["samtools", "index", bam])
 
+
+
 MAPPERS: Dict[str, type] = {BwaMemMapper.name: BwaMemMapper}
 DEFAULT_MAPPER = BwaMemMapper.name
+min_depth = 1
+flank= 10
+spacer= 10
+from dataclasses import dataclass
+from typing import Set
+
 from pathogen_identification.utilities.utilities_pipeline import (
     SoftwareTreeUtils, Utils_Manager)
 from pathogen_identification.utilities.utilities_views import teleflu_node_info
 from utils.utils import Utils
+
+
+@dataclass
+class Sample:
+    name: str
+    r1: str
+    r2: Optional[str]
+    bam: Optional[str]
+
+    @property
+    def reads(self) -> List[str]:
+        return [self.r1, self.r2] if self.r2 else [self.r1]
+
+    @property
+    def paired(self) -> bool:
+        return self.r2 is not None
+    
+def bam_primary_mapped(bam: str) -> Tuple[Set[str], Set[str]]:
+    """Return (read names, contigs) over primary mapped records of a BAM."""
+    proc = subprocess.Popen(
+        ["samtools", "view", "-F", PRIMARY_MAPPED_EXCLUDE, bam],
+        stdout=subprocess.PIPE, text=True,
+    )
+    names: Set[str] = set()
+    contigs: Set[str] = set()
+    assert proc.stdout is not None
+    for line in proc.stdout:
+        fields = line.split("\t", 3)
+        names.add(read_name(fields[0]))
+        contigs.add(fields[2])
+    if proc.wait() != 0:
+        raise RuntimeError("samtools view failed")
+    return names, contigs
+
+def _wrap_write(fh, seq: str, col: int, width: int) -> int:
+    """Write seq wrapped at `width`, continuing from column `col`. Returns new column."""
+    i = 0
+    while i < len(seq):
+        piece = seq[i:i + (width - col)]
+        fh.write(piece)
+        i += len(piece)
+        col += len(piece)
+        if col == width:
+            fh.write("\n")
+            col = 0
+    return col
+
+def group_by_contig(intervals: List[Tuple[str, int, int]]) -> List[Tuple[str, List[Tuple[int, int]]]]:
+    """[(contig, s, e)] in reference order -> [(contig, [(s, e), ...])], one entry per contig."""
+    groups: List[Tuple[str, List[Tuple[int, int]]]] = []
+    for c, s, e in intervals:
+        if groups and groups[-1][0] == c:
+            groups[-1][1].append((s, e))
+        else:
+            groups.append((c, [(s, e)]))
+    return groups
+
+
+def spacer_sequence(spacer: int, first: bool) -> str:
+    """N run placed between two joined intervals; empty for the first interval or spacer 0."""
+    return "" if first or spacer <= 0 else "N" * spacer
+
+def subset_sequence(seq: str, ivs: List[Tuple[int, int]], spacer: int) -> str:
+    """Concatenate 1-based inclusive intervals of `seq`, with N spacers between them."""
+    parts: List[str] = []
+    for i, (s, e) in enumerate(ivs):
+        parts.append(spacer_sequence(spacer, i == 0))
+        parts.append(seq[s - 1:e])
+    return "".join(parts)
+
+
+def extract_intervals(ref_path: str, intervals: List[Tuple[str, int, int]], out_fa: str,
+                      width: int = 60, spacer: int = 0) -> None:
+    """Stream the reference once and write one record per contig.
+
+    Each contig's covered intervals (1-based, inclusive) are concatenated, in order,
+    into a single record named after the original contig. With spacer > 0, a run of
+    `spacer` N bases is inserted between consecutive intervals of the same contig.
+    `intervals` must be in reference order, which pad_and_merge guarantees.
+    """
+    idx = 0
+    n = len(intervals)
+    cur: Optional[str] = None
+    pos = 0          # 1-based position of the last base consumed on `cur`
+    col = 0          # output column for wrapping
+    active = False   # current contig has pending intervals
+    begun = -1       # index of the interval whose start (and spacer) was already written
+    emitted = False  # current contig already has at least one interval written
+    with open_text(ref_path) as fin, open(out_fa, "w") as fout:
+        for raw in fin:
+            line = raw.strip()
+            if not line:
+                continue
+            if line.startswith(">"):
+                if active and col:
+                    fout.write("\n")
+                cur = line[1:].split()[0]
+                pos = 0
+                col = 0
+                emitted = False
+                active = idx < n and intervals[idx][0] == cur
+                if active:
+                    fout.write(f">{cur}\n")
+                continue
+            if not active:
+                continue
+            L = len(line)
+            while idx < n and intervals[idx][0] == cur:
+                _, s, e = intervals[idx]
+                if s > pos + L:
+                    break  # starts on a later line
+                if begun != idx:
+                    gap = spacer_sequence(spacer, not emitted)
+                    if gap:
+                        col = _wrap_write(fout, gap, col, width)
+                    begun = idx
+                    emitted = True
+                lo = max(s, pos + 1)
+                hi = min(e, pos + L)
+                col = _wrap_write(fout, line[lo - pos - 1:hi - pos], col, width)
+                if e <= pos + L:  # interval ends on this line
+                    idx += 1
+                else:
+                    break  # continues on the next line
+            pos += L
+            if idx < n and intervals[idx][0] != cur:  # this contig is finished
+                if col:
+                    fout.write("\n")
+                col = 0
+                active = False
+        if active and col:
+            fout.write("\n")
+            
+
 
 
 def create_televir_excized_igv_report(teleflu_project_pk: int, leaf_pk: int) -> bool:
@@ -1222,12 +1575,12 @@ def create_televir_excized_igv_report(teleflu_project_pk: int, leaf_pk: int) -> 
         processed_sample_reads = sample_reads_retrieve.parameter_set_processed_reads(parameter_set)
         if processed_sample_reads is not None: 
             processed_sample_reads = processed_sample_reads[0]
-            reads1 = processed_sample_reads.processed_path_r1
+            reads1 = str(processed_sample_reads.processed_path_r1)
             reads2 = processed_sample_reads.processed_path_r2
         
         else:
-            reads1 = sample.sample.path_name_1
-            reads2 = sample.sample.path_name_2
+            reads1 = str(sample.sample.path_name_1)
+            reads2 = str(sample.sample.path_name_2)
 
         if ref_select is None:
             continue
@@ -1237,8 +1590,8 @@ def create_televir_excized_igv_report(teleflu_project_pk: int, leaf_pk: int) -> 
             "bam_file": ref_select.bam_file_path,
             "bam_file_index": ref_select.bai_file_path,
             "vcf_file": ref_select.vcf,
-            "sample": sample,
-            "reads": [reads1, reads2] if reads2 else [reads1],
+            "technology": sample.technology,
+            "sample": Sample(name=str(sample.name), r1=reads1, r2=reads2, bam=ref_select.bam_file_path),
         }
 
     ### merge vcf files
@@ -1262,16 +1615,23 @@ def create_televir_excized_igv_report(teleflu_project_pk: int, leaf_pk: int) -> 
     from settings.constants_settings import ConstantsSettings as CS
     mapping_software = node_info.get(CS.PIPELINE_NAME_remapping, {}).get("command_dict", {})
     for software_name, software_parameters in mapping_software.items():
-        if software_name == "bwa":
+        if software_name == "bwa" or software_name == "bwa-mem":
             mapper = BwaMemMapper()
             break
+        elif software_name == "minimap2":
+            mapper = Minimap2Mapper()
+            break
+        elif software_name == "bowtie2":
+            mapper = Bowtie2Mapper()
+            break
+    else:
+        mapper = BwaMemMapper()  # default
 
     # 
     utils: Utils = Utils()
     outdir_job = utils.get_temp_dir()
     stream_threshold = 100  # MB
     ### Begin excise
-
 
     ref_mb = os.path.getsize(reference_file) / (1024 * 1024)
     streaming = ref_mb > stream_threshold
@@ -1285,20 +1645,98 @@ def create_televir_excized_igv_report(teleflu_project_pk: int, leaf_pk: int) -> 
         log(f"reference {ref_mb:.1f} MB <= threshold: in-memory mode")
 
     # 1. coverage BAM per sample: given, or first-pass mapping to the full reference
-    if any(s.bam is None for s in samples):
+    if any(s.get("bam_file") is None for s in sample_dict.values()):
         log("samples without bam: mapping them to the full reference first")
         mapper.index(reference_file)
     
     sample_bams: Dict[str, str] = {}
-    for s in samples:
-        sdir = os.path.join(args.outdir, s.name)
+    for s in sample_dict.values():
+        sample = s["sample"]
+        sdir = os.path.join(outdir_job, sample.name)
         os.makedirs(sdir, exist_ok=True)
-        if s.bam is not None:
-            sample_bams[s.name] = s.bam
-            log(f"{s.name}: coverage source {s.bam}")
+        if sample.bam is not None:
+            sample_bams[sample.name] = sample.bam
+            log(f"{sample.name}: coverage source {sample.bam}")
         else:
             bam = os.path.join(sdir, "first_pass.bam")
-            mapper.align(args.ref, s.reads, bam, read_group_arg(s.name), args.threads)
+            if s.get("technology") == "ONT":
+                mapper.align_ont(reference_file, sample.reads, bam, read_group_arg(sample.name), 4)
+            else:
+                mapper.align(reference_file, sample.reads, bam, read_group_arg(sample.name), 4)
             samtools_index(bam)
-            sample_bams[s.name] = bam
-            log(f"{s.name}: first-pass mapping -> {bam}")
+            sample_bams[sample.name] = bam
+            log(f"{sample.name}: first-pass mapping -> {bam}")
+
+    # 2. originally mapped reads and contigs per sample
+    mapped: Dict[str, Set[str]] = {}
+    kept: Set[str] = set()
+    for sample in sample_dict.values():
+        s = sample["sample"]
+        names, contigs = bam_primary_mapped(sample_bams[s.name])
+        mapped[s.name] = names
+        kept |= contigs
+        log(f"{s.name}: {len(names)} originally mapped reads on {len(contigs)} contigs")
+    if not kept:
+        raise SystemExit("no sample has primary mapped reads; nothing to do")
+    unknown = sorted(c for c in kept if c not in lengths)
+    if unknown:
+        raise SystemExit(f"BAM contigs not found in reference: {', '.join(unknown[:5])}")
+    kept_order = [c for c in lengths if c in kept]
+    contigs_file = os.path.join(outdir_job, "contigs_kept.txt")
+    with open(contigs_file, "w") as fh:
+        fh.write("".join(f"{c}\n" for c in kept_order))
+    log(f"contigs kept (mapped by at least one sample): {len(kept_order)} -> {contigs_file}")
+
+    # 3. covered positions per sample (min-depth per sample), unioned on kept contigs
+    runs: List[Tuple[str, int, int]] = []
+    for sample in sample_dict.values():
+        s = sample["sample"]
+        sample_runs = covered_runs(bam_depth_rows(sample_bams[s.name], kept), min_depth)
+        log(f"{s.name}: {len(sample_runs)} covered runs on kept contigs")
+        runs.extend(sample_runs)
+    intervals = pad_and_merge(runs, {c: lengths[c] for c in kept_order}, flank)
+    if not intervals:
+        raise SystemExit("no covered positions; nothing to extract")
+    total_bp = sum(e - s + 1 for _, s, e in intervals)
+    log(f"union intervals (padded, merged): {len(intervals)}, {total_bp} bp")
+
+    # 4. subset reference, one for all samples
+    bed = os.path.join(outdir_job, "coverage_intervals.bed")
+    write_bed(bed, intervals, spacer)
+    subset_fa = os.path.join(outdir_job, "subset_ref.fa")
+    if streaming:
+        extract_intervals(reference_file, intervals, subset_fa, spacer=spacer)
+    else:
+        write_fasta(subset_fa, ((c, subset_sequence(ref[c], ivs, spacer))
+                                for c, ivs in group_by_contig(intervals)))
+    samtools_faidx(subset_fa)
+    mapper.index(subset_fa)
+
+    # 5. remap each sample's originally mapped reads to the subset reference
+    for sample in sample_dict.values():
+        s = sample["sample"]
+        sdir = os.path.join(outdir_job, s.name)
+        if s.paired:
+            out_reads = [os.path.join(sdir, f"reads_subset_R{i}.fastq.gz") for i in (1, 2)]
+        else:
+            out_reads = [os.path.join(sdir, "reads_subset.fastq.gz")]
+        n_kept = 0
+        for src, dst in zip(s.reads, out_reads):
+            n = filter_fastq(src, dst, mapped[s.name])
+            log(f"{s.name}: filtered {src} -> {dst}: {n} records")
+            n_kept = n
+        out_bam = os.path.join(sdir, "remapped.sorted.bam")
+        if n_kept == 0:
+            log(f"{s.name}: no reads to remap; writing empty BAM")
+            write_empty_bam(out_bam, subset_fa + ".fai", read_group_arg(s.name))
+        else:
+            mapper.align(subset_fa, out_reads, out_bam, read_group_arg(s.name), 4)
+        samtools_index(out_bam)
+
+    log(f"done: {outdir_job} ({len(sample_dict)} sample(s), subset {subset_fa})")
+
+    # 6. remove teleflu_mapping.excise_directory if exists and replace with outdir_job
+    if os.path.exists(teleflu_mapping.excise_directory):
+        shutil.rmtree(teleflu_mapping.excise_directory)
+    shutil.move(outdir_job, teleflu_mapping.excise_directory)
+    
