@@ -173,7 +173,7 @@ var load_teleflu_workflows = function () {
 
                 // Create header row
                 var headerRow = document.createElement('tr');
-                var headers = ['Sample', 'Mapped', 'Success', 'Coverage', 'Windows Covered', 'Depth', 'Mapped Reads', 'Start ::', 'Mapped ::', 'Error Rate'];
+                var headers = ['Sample', 'Mapped', 'Success', 'Coverage', 'Windows Covered', 'Depth', 'Mapped Reads', 'Start ::', 'Mapped ::', 'Error Rate', "BAM Files", "Run Details"];
 
                 headers.forEach(function(header) {
                     var th = document.createElement('th');
@@ -331,7 +331,7 @@ var load_teleflu_workflows = function () {
 
 // Function to generate TSV data
 function generateTSVData(sampleSummary) {
-    var headers = ['Sample', 'Reference', 'Leaf', 'Mapped', 'Success', 'Coverage', 'Windows Covered', 'Depth', 'Mapped Reads', 'Start ::', 'Mapped ::', 'Error Rate'];
+    var headers = ['Sample', 'Reference', 'Leaf', 'Mapped', 'Success', 'Coverage', 'Windows Covered', 'Depth', 'Mapped Reads', 'Start ::', 'Mapped ::', 'Error Rate', 'BAM Files', 'Run Details'];
     var tsvContent = headers.join('\t') + '\n'; // Header row
 
     for (var sample in sampleSummary) {

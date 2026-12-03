@@ -2054,11 +2054,6 @@ class ProcessControler(models.Model):
             ProcessControler.PREFIX_TELEVIR_PROJECT, project_id
         )
 
-    def get_name_televir_teleflu_project_process(self, project_id):
-        return "{}_teleflu_project_process_{}".format(
-            ProcessControler.PREFIX_TELEVIR_PROJECT, project_id
-        )
-
     def get_name_televir_project_merge_explify(self, project_pk):
         return "{}_report_merge_explify_{}".format(
             ProcessControler.PREFIX_TELEVIR_PROJECT, project_pk

@@ -244,11 +244,6 @@ urlpatterns = [
         name="create_teleflu_reference",
     ),
     path(
-        "Refereces/igv_teleflu_references",
-        PIajax_views.teleflu_igv_create,
-        name="create_teleflu_igv_reference",
-    ),
-    path(
         "Projects/televir_project_create",
         PIajax_views.create_teleflu_project,
         name="create_teleflu_project",

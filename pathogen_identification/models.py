@@ -1617,9 +1617,9 @@ class TelefluMapping(models.Model):
     @property
     def mapping_directory(self):
         if self.leaf is None:
-            return None
+            raise ValueError("Leaf is not set for this TelefluMapping instance.")
         if self.teleflu_project is None:
-            return None
+            raise ValueError("TelefluProject is not set for this TelefluMapping instance.")
         return os.path.join(
             self.teleflu_project.project_teleflu_directory, str(self.leaf.id_str)
         )
@@ -1627,9 +1627,9 @@ class TelefluMapping(models.Model):
     @property
     def excise_directory(self):
         if self.leaf is None:
-            return None
+            raise ValueError("Leaf is not set for this TelefluMapping instance.")
         if self.teleflu_project is None:
-            return None
+            raise ValueError("TelefluProject is not set for this TelefluMapping instance.")
         return os.path.join(
             self.teleflu_project.project_teleflu_directory, str(self.leaf.id_str), "excision"
         )
@@ -1825,7 +1825,53 @@ class TelefluMappedSample(models.Model):
     )
 
 
+class TeleFluMappingExcized(models.Model):
 
+    teleflu_mapping = models.ForeignKey(
+        TelefluMapping, on_delete=models.CASCADE, blank=True, null=True
+    )
+    excized_reference = models.FilePathField(
+        path=PICS.media_directory, blank=True, null=True
+    )
+
+    excized_reference_index = models.FilePathField(
+        path=PICS.media_directory, blank=True, null=True
+    )
+
+    coverage_intervals = models.FilePathField(
+        path=PICS.media_directory, blank=True, null=True
+    )
+
+    contigs_kept = models.FilePathField(
+        path=PICS.media_directory, blank=True, null=True
+    )
+
+    vcf_file = models.FilePathField(
+        path=PICS.media_directory, blank=True, null=True
+    )
+
+    
+class TeleFluExcizedBam(models.Model):
+
+    teleflu_mapping_excized = models.ForeignKey(
+        TeleFluMappingExcized, on_delete=models.CASCADE, blank=True, null=True
+    )
+
+    teleflu_sample = models.ForeignKey(
+        TeleFluSample, on_delete=models.CASCADE, blank=True, null=True
+    )
+
+    excized_vcf = models.FilePathField(
+        path=PICS.media_directory, blank=True, null=True
+    )
+
+    excized_bam = models.FilePathField(
+        path=PICS.media_directory, blank=True, null=True
+    )
+
+    excized_bam_index = models.FilePathField(
+        path=PICS.media_directory, blank=True, null=True
+    )
 
 
 class ReferenceTaxid(models.Model):

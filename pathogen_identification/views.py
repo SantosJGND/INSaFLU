@@ -93,7 +93,9 @@ from utils.support_django_template import get_link_for_dropdown_item
 from utils.utils import PathUtils, ShowInfoMainPage, Utils
 
 
-def remove_pre_static(path: str) -> str:
+def remove_pre_static(path: Optional[str]) -> str:
+    if not path:
+        return ""
     cwd = os.getcwd()
     if path.startswith(cwd):
         path = path[len(cwd) :]
@@ -1143,6 +1145,122 @@ class TelefluProjectView(BaseBreadcrumbMixin, LoginRequiredMixin, generic.Create
         ###
 
         return context
+
+
+class TelefluExcizedMappingIGV(BaseBreadcrumbMixin, LoginRequiredMixin, generic.TemplateView):
+    """
+    Teleflu Mapping IGV
+    """
+
+    template_name = "pathogen_identification/teleflu_mapping_igv.html"
+
+    add_home = True
+
+    @cached_property
+    def crumbs(self):
+        return [
+            ("Projects Index", reverse("project-index")),
+            ("TELEVIR Projects", reverse("PIprojects_main")),
+            (
+                self.kwargs["project_name"],
+                reverse("teleflu_project", args=[self.kwargs["pk"]]),
+            ),
+            (
+                self.kwargs["teleflu_project_name"],
+                reverse("teleflu_project", args=[self.kwargs["pk"]]),
+            ),
+            (
+                self.kwargs["mapping_id"] + " (Excized)",
+                "",
+            ),
+        ]
+
+    def setup(self, request, *args, **kwargs):
+        super(TelefluMappingIGV, self).setup(request, *args, **kwargs)
+
+        teleflu_mapping_pk = int(self.kwargs["pk"])
+        teleflu_mapping = TelefluMapping.objects.get(pk=teleflu_mapping_pk)
+        project_name = teleflu_mapping.teleflu_project.name
+        self.kwargs["project_name"] = project_name
+        self.kwargs["project_index"] = (
+            teleflu_mapping.teleflu_project.televir_project.pk
+        )
+        self.kwargs["teleflu_project_name"] = (
+            f"Focus: {teleflu_mapping.teleflu_project.raw_reference.description_first}"
+        )
+        self.kwargs["mapping_id"] = f"IGV Mapping Workflow {teleflu_mapping.leaf.id_str}"
+
+    def get_context_data(self, **kwargs):
+        context = super(TelefluMappingIGV, self).get_context_data(**kwargs)
+        televir_bioinf = TelevirBioinf()
+
+        teleflu_mapping_pk = int(self.kwargs["pk"])
+        teleflu_mapping = TelefluMapping.objects.get(pk=teleflu_mapping_pk)
+        teleflu_project = teleflu_mapping.teleflu_project
+
+        if teleflu_project is None:
+            return False
+        
+        televir_project_index = teleflu_project.televir_project.pk
+
+        ### get reference
+        if teleflu_project.raw_reference is None:
+            return False
+        
+        teleflu_reference = teleflu_project.raw_reference
+
+        if teleflu_reference.file_path is None:
+            return False
+        from pathogen_identification.models import (TeleFluExcizedBam,
+                                                    TeleFluMappingExcized)
+        teleflu_excized = TeleFluMappingExcized.objects.get(teleflu_mapping=teleflu_mapping)
+        
+
+        reference_file = teleflu_excized.excized_reference
+        reference_index = reference_file + ".fai"
+        if os.path.exists(reference_index) is False:
+            televir_bioinf.index_fasta(reference_file)
+        reference_file = remove_pre_static(reference_file)
+        reference_index = remove_pre_static(reference_index)
+        # televir_reference
+        teleflu_refs = teleflu_project.televir_references
+
+        igv_genome_options = {
+            "reference": reference_file,
+            "reference_index": reference_index,
+            "reference_name": teleflu_reference.description,
+        }
+
+        # samples
+        televir_excized_samples = TeleFluExcizedBam.objects.filter(teleflu_mapping_excized=teleflu_excized)
+        sample_dict = {}
+
+        ### get sample files
+        for mapping in televir_excized_samples:
+            sample = mapping.teleflu_sample
+            sample_dict[sample.pk] = {
+                "name": sample.name,
+                "bam_file": remove_pre_static(mapping.excized_bam),
+                "bam_file_index": remove_pre_static(mapping.excized_bam_index),
+                "vcf_file": remove_pre_static(mapping.vcf),
+                "sample": sample,
+            }
+
+            igv_genome_options["reference"] = reference_file
+            igv_genome_options["reference_index"] = reference_index
+
+        context["igv_genome"] = igv_genome_options
+        context["samples"] = sample_dict
+        context["project"] = teleflu_mapping.teleflu_project.name
+        context["project_index"] = televir_project_index
+        context["teleflu_project_index"] = teleflu_project.pk
+        context["teleflu_project_name"] = (
+            f"Focus: {teleflu_project.raw_reference.description_first}"
+        )
+        context["mapping_id"] = f"IGV Mapping Workflow {teleflu_mapping.leaf.id_str}"
+
+        return context
+
 
 
 class TelefluMappingIGV(BaseBreadcrumbMixin, LoginRequiredMixin, generic.TemplateView):

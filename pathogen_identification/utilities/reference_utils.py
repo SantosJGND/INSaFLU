@@ -833,82 +833,6 @@ def generate_insaflu_reference(
     return True, reference.id
 
 
-def create_teleflu_igv_report(teleflu_project_pk: int) -> bool:
-
-    teleflu_project = TeleFluProject.objects.get(pk=teleflu_project_pk)
-    insaflu_project = teleflu_project.insaflu_project
-
-    ### get reference
-    reference = teleflu_project.reference
-    if reference is None:
-        return False
-
-    reference_file = reference.get_reference_fasta(TypePath.MEDIA_ROOT)
-
-    samples = InsafluProjectSample.objects.filter(project=insaflu_project)
-    # samples= [sample.sample for sample in samples]
-
-    sample_dict = {}
-
-    ### get sample files
-    # software_names = SoftwareNames()
-    default_project_software = DefaultProjectSoftware()
-
-    for sample in samples:
-        filename = default_project_software.get_project_sample_mdcg_software_name(
-            sample
-        )
-
-        # if sample.sample.type_of_fastq == 0:
-        #    filename = software_names.get_snippy_name()
-        # else:
-        #    filename = software_names.get_medaka_name()
-
-        bam_file = sample.get_file_output(
-            TypePath.MEDIA_ROOT, FileType.FILE_BAM, filename
-        )
-        bam_file_index = sample.get_file_output(
-            TypePath.MEDIA_ROOT,
-            FileType.FILE_BAM_BAI,
-            filename,
-        )
-        vcf_file = sample.get_file_output(
-            TypePath.MEDIA_ROOT, FileType.FILE_VCF_GZ, filename
-        )
-
-        if bam_file and bam_file_index and os.path.exists(vcf_file):
-            sample_dict[sample.sample.pk] = {
-                "name": sample.sample.name,
-                "bam_file": bam_file,
-                "bam_file_index": bam_file_index,
-                "vcf_file": vcf_file,
-            }
-
-    ### merge vcf files
-    televir_bioinf = TelevirBioinf()
-    vcf_files = [files["vcf_file"] for sample_pk, files in sample_dict.items()]
-    group_vcf = teleflu_project.project_vcf
-    stacked_html = teleflu_project.project_igv_report_media
-
-    os.makedirs(teleflu_project.project_vcf_directory, exist_ok=True)
-
-    _ = televir_bioinf.merge_vcf_files(vcf_files, group_vcf)
-
-    try:
-
-        televir_bioinf.create_igv_report(
-            reference_file,
-            vcf_file=group_vcf,
-            tracks=sample_dict,
-            output_html=stacked_html,
-        )
-
-        return True
-    except Exception as e:
-        print(e)
-        return False
-
-
 
 #########################################################################
 #########################################################################
@@ -945,7 +869,7 @@ def filter_reference_maps_select(
     return None
 
 
-def create_televir_igv_report(teleflu_project_pk: int, leaf_pk: int) -> bool:
+def create_teleflu_igv_report(teleflu_project_pk: int, leaf_pk: int) -> bool:
 
     teleflu_project = TeleFluProject.objects.get(pk=teleflu_project_pk)
     try:
@@ -1539,6 +1463,9 @@ def create_televir_excized_igv_report(teleflu_project_pk: int, leaf_pk: int) -> 
         teleflu_mapping = TelefluMapping.objects.filter(
             teleflu_project=teleflu_project, leaf__pk=leaf_pk
         ).first()
+    
+    if teleflu_mapping is None:
+        return False
     ### get reference
     teleflu_reference = teleflu_project.raw_reference
 
@@ -1714,8 +1641,11 @@ def create_televir_excized_igv_report(teleflu_project_pk: int, leaf_pk: int) -> 
                                 for c, ivs in group_by_contig(intervals)))
     samtools_faidx(subset_fa)
     mapper.index(subset_fa)
+    from pathogen_identification.models import (TeleFluExcizedBam,
+                                                TeleFluMappingExcized)
 
     # 5. remap each sample's originally mapped reads to the subset reference
+    sample_files_dicŧ= {}
     for sample in sample_dict.values():
         s = sample["sample"]
         sdir = os.path.join(outdir_job, s.name)
@@ -1735,6 +1665,14 @@ def create_televir_excized_igv_report(teleflu_project_pk: int, leaf_pk: int) -> 
         else:
             mapper.align(subset_fa, out_reads, out_bam, read_group_arg(s.name), 4)
         samtools_index(out_bam)
+        vcf = os.path.join(sdir, "remapped.vcf")
+        televir_bioinf = TelevirBioinf()
+        televir_bioinf.vcf_from_bam([out_bam], subset_fa, vcf)
+        sample_files_dicŧ[ s.name ] = {
+            "bam": out_bam,
+            "vcf": vcf,
+            "sample": s,
+        }
 
     log(f"done: {outdir_job} ({len(sample_dict)} sample(s), subset {subset_fa})")
 
@@ -1744,4 +1682,33 @@ def create_televir_excized_igv_report(teleflu_project_pk: int, leaf_pk: int) -> 
     shutil.move(outdir_job, teleflu_mapping.excise_directory)
 
     log(f"excise directory created: {teleflu_mapping.excise_directory}")
+
+    # 7. create TeleFluMappingExcized and TeleFluExcizedBam objects
+
+    excized_reference = TeleFluMappingExcized.objects.update_or_create(
+        teleflu_mapping=teleflu_mapping,
+        excized_reference=subset_fa.replace(outdir_job, teleflu_mapping.excise_directory),
+        excized_reference_fai=subset_fa.replace(outdir_job, teleflu_mapping.excise_directory) + ".fai",
+        excized_reference_bed=bed.replace(outdir_job, teleflu_mapping.excise_directory),
+        contigs_kept = contigs_file.replace(outdir_job, teleflu_mapping.excise_directory),
+    )
+    excized_reference.save()
+
+    for sample_name, files in sample_files_dicŧ.items():
+        out_bam = files["bam"].replace(outdir_job, teleflu_mapping.excise_directory)
+        vcf = files["vcf"].replace(outdir_job, teleflu_mapping.excise_directory)
+        s = sample_dict[sample_name]
+        
+        excized_bam = TeleFluExcizedBam.objects.update_or_create(
+            teleflu_mapping_excized=excized_reference,
+            teleflu_sample=TeleFluSample.objects.get(
+                teleflu_project=teleflu_project,
+                televir_sample=s.sample,
+            ),
+            excized_bam=out_bam,
+            excized_bam_index=out_bam + ".bai",
+            excized_vcf=vcf,
+        )
+        excized_bam.save()
+
 
