@@ -1139,12 +1139,12 @@ class BwaMemMapper(Mapper):
         return self._bwa_bin
 
     def index(self, ref_fasta: str) -> None:
-        run(["bwa", "index", ref_fasta])
+        run([self.bwa_bin, "index", ref_fasta])
 
     def align(self, ref_fasta: str, reads: List[str], out_bam: str,
               read_group: str, threads: int) -> None:
         mem = subprocess.Popen(
-            ["bwa", "mem", "-t", str(threads), "-R", read_group, ref_fasta, *reads],
+            [self.bwa_bin, "mem", "-t", str(threads), "-R", read_group, ref_fasta, *reads],
             stdout=subprocess.PIPE,
         )
         log("run: bwa mem ... " + " ".join(reads))
@@ -1181,7 +1181,7 @@ class Minimap2Mapper(Mapper):
     def align(self, ref_fasta: str, reads: List[str], out_bam: str,
               read_group: str, threads: int) -> None:
         mm2 = subprocess.Popen(
-            ["minimap2", "-t", str(threads), "-a", "-R", read_group, ref_fasta, *reads],
+            [self.minimap2_bin, "-t", str(threads), "-a", "-R", read_group, ref_fasta, *reads],
             stdout=subprocess.PIPE,
         )
         log("run: minimap2 ... " + " ".join(reads))
@@ -1199,7 +1199,7 @@ class Minimap2Mapper(Mapper):
     def align_ont(self, ref_fasta: str, reads: List[str], out_bam: str,
               read_group: str, threads: int) -> None:
         mm2 = subprocess.Popen(
-            ["minimap2", "-t", str(threads), "-a", "-x", "map-ont", "-R", read_group, ref_fasta, *reads],
+            [self.minimap2_bin, "-t", str(threads), "-a", "-x", "map-ont", "-R", read_group, ref_fasta, *reads],
             stdout=subprocess.PIPE,
         )
         log("run: minimap2 ... " + " ".join(reads))
@@ -1220,19 +1220,23 @@ class Bowtie2Mapper(Mapper):
 
     def __init__(self):
         televir_constants = Televir_Metadata_Constants()
-        self._bowtie2_bin = televir_constants.get_software_binary("bowtie2")
+        self._bowtie2_bin_dir = televir_constants.get_software_bin_directory("bowtie2")
 
     @property
     def bowtie2_bin(self) -> str:
-        return self._bowtie2_bin
+        return os.path.join(self._bowtie2_bin_dir, "bowtie2")
+    
+    @property
+    def bowtie2_build_bin(self) -> str:
+        return os.path.join(self._bowtie2_bin_dir, "bowtie2-build")
 
     def index(self, ref_fasta: str) -> None:
-        run(["bowtie2-build", ref_fasta, ref_fasta])
+        run([self.bowtie2_build_bin, ref_fasta, ref_fasta])
 
     def align(self, ref_fasta: str, reads: List[str], out_bam: str,
               read_group: str, threads: int) -> None:
         bt2 = subprocess.Popen(
-            ["bowtie2", "-p", str(threads), "-x", ref_fasta, "-1", reads[0], "-2", reads[1], "--rg-id", read_group],
+            [self.bowtie2_bin, "-p", str(threads), "-x", ref_fasta, "-1", reads[0], "-2", reads[1], "--rg-id", read_group],
             stdout=subprocess.PIPE,
         )
         log("run: bowtie2 ... " + " ".join(reads))
@@ -1566,16 +1570,20 @@ def create_televir_excized_igv_report(teleflu_project_pk: int, leaf_pk: int) -> 
 
         ref_select = filter_reference_maps_select(sample, leaf_pk, accid_list_simple)
         sample_reads_retrieve = SampleReadsRetrieve(sample.sample)
-        parameter_set = parameter_set = ParameterSet.objects.get(leaf__pk = leaf_pk, sample=sample.sample)
+        parameter_set = parameter_set = ParameterSet.objects.get(leaf__pk = leaf_pk, sample=sample)
         processed_sample_reads = sample_reads_retrieve.parameter_set_processed_reads(parameter_set)
-        if processed_sample_reads is not None: 
+        if len(processed_sample_reads) > 0:
             processed_sample_reads = processed_sample_reads[0]
             reads1 = str(processed_sample_reads.processed_path_r1)
             reads2 = processed_sample_reads.processed_path_r2
         
         else:
             reads1 = str(sample.sample.path_name_1)
+            from django.conf import settings
+
+            reads1 = settings.MEDIA_ROOT + "/" + reads1
             reads2 = str(sample.sample.path_name_2)
+            reads2 = settings.MEDIA_ROOT + "/" + reads2
 
         if ref_select is None:
             continue
@@ -1734,4 +1742,6 @@ def create_televir_excized_igv_report(teleflu_project_pk: int, leaf_pk: int) -> 
     if os.path.exists(teleflu_mapping.excise_directory):
         shutil.rmtree(teleflu_mapping.excise_directory)
     shutil.move(outdir_job, teleflu_mapping.excise_directory)
+
+    log(f"excise directory created: {teleflu_mapping.excise_directory}")
 
