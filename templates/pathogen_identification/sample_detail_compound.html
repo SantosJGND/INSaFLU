@@ -306,6 +306,7 @@
 
 {% if owner %}
 
+<div class="compound-page-layout{% if sort_performed %} compound-page-with-rail{% endif %}">
 <div id="accordion1" role="tablist" aria-multiselectable="true">
     <div class="card">
         <div class="card">
@@ -847,6 +848,8 @@
     </div>
 </div>
 
+</div>
+
 {% endif %}
 
 {%endblock content %}
@@ -866,12 +869,16 @@
 
 <script>
 
+    var compoundPageLayout = document.querySelector('.compound-page-layout');
     var compoundLayout = document.querySelector('.compound-report-layout');
     var compoundRail = document.querySelector('.compound-heatmap-rail');
 
     function setCompoundRailVisible(visible) {
         if (!compoundLayout || !compoundRail) {
             return;
+        }
+        if (compoundPageLayout) {
+            compoundPageLayout.classList.toggle('rail-collapsed', !visible);
         }
         compoundLayout.classList.toggle('rail-collapsed', !visible);
         compoundRail.classList.toggle('rail-hidden', !visible);

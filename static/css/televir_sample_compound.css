@@ -339,26 +339,33 @@ display: block;
     color: white;
 }
 
-.compound-report-layout {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(320px, 28%);
-    gap: 16px;
-    align-items: start;
+.compound-page-layout.compound-page-with-rail {
+    padding-right: 380px;
 }
 
-.compound-report-layout.rail-collapsed {
+.compound-page-layout.compound-page-with-rail.rail-collapsed {
+    padding-right: 0;
+}
+
+.compound-report-layout {
+    display: grid;
     grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+    align-items: start;
 }
 
 .compound-report-main {
     min-width: 0;
 }
 
-.compound-report-layout .compound-heatmap-rail {
-    position: static;
-    top: auto;
-    max-height: none;
-    overflow-y: visible;
+.compound-heatmap-rail {
+    position: fixed;
+    top: 72px;
+    right: 20px;
+    width: 340px;
+    max-height: calc(100vh - 88px);
+    overflow-y: auto;
+    z-index: 1010;
     background: #fff;
     border: 1px solid #e3e8ee;
     border-radius: 10px;
@@ -366,7 +373,7 @@ display: block;
     padding: 12px;
 }
 
-.compound-report-layout .compound-heatmap-rail.rail-hidden {
+.compound-heatmap-rail.rail-hidden {
     display: none;
 }
 
@@ -452,7 +459,18 @@ display: block;
 }
 
 @media (max-width: 1200px) {
+    .compound-page-layout.compound-page-with-rail {
+        padding-right: 0;
+    }
+
     .compound-report-layout {
         grid-template-columns: minmax(0, 1fr);
+    }
+
+    .compound-heatmap-rail {
+        position: static;
+        width: auto;
+        max-height: none;
+        overflow-y: visible;
     }
 }
