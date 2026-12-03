@@ -2092,7 +2092,7 @@ def load_teleflu_workflows(request):
         teleflu_project_pk = int(request.GET["project_id"])
 
         utils_manager = Utils_Manager()
-
+        from pathogen_identification.models import TeleFluMappingExcized
         mappings = TelefluMapping.objects.filter(teleflu_project__pk=teleflu_project_pk)
         teleflu_project = TeleFluProject.objects.get(pk=teleflu_project_pk)
         mapping_workflows = []
@@ -2105,10 +2105,11 @@ def load_teleflu_workflows(request):
 
                 params_df = utils_manager.get_leaf_parameters(mapping.leaf)
                 node_info = teleflu_node_info(params_df, mapping.leaf)
+                excision_success = TeleFluMappingExcized.objects.filter(mapping=mapping, is_success=True).exists()
+                node_info["excision_success"] = excision_success
                 
 
                 samples_mapped = mapping.mapped_samples
-
                 samples_stacked = mapping.stacked_samples_televir
                 node_info["running_or_queued"] = mapping.queued_or_running_mappings_exist
                 node_info["pk"] = mapping.pk

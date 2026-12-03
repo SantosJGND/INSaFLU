@@ -1692,7 +1692,6 @@ def create_televir_excized_igv_report(teleflu_project_pk: int, leaf_pk: int) -> 
         excized_reference_bed=bed.replace(outdir_job, teleflu_mapping.excise_directory),
         contigs_kept = contigs_file.replace(outdir_job, teleflu_mapping.excise_directory),
     )
-    excized_reference.save()
 
     for sample_name, files in sample_files_dicŧ.items():
         out_bam = files["bam"].replace(outdir_job, teleflu_mapping.excise_directory)
@@ -1709,6 +1708,8 @@ def create_televir_excized_igv_report(teleflu_project_pk: int, leaf_pk: int) -> 
             excized_bam_index=out_bam + ".bai",
             excized_vcf=vcf,
         )
-        excized_bam.save()
+    
+    excized_reference.is_success = True
+    excized_reference.save()
 
 

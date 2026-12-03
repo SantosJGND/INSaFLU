@@ -124,6 +124,20 @@ var load_teleflu_workflows = function () {
                     workflowIgvButton.setAttribute('aria-hidden', 'true');
                     mappingIgv.append(workflowIgvButton);
 
+
+                    var workflowIgvExcizedButton = document.createElement('a');
+                    workflowIgvExcizedButton.href = 'teleflu_workflow_igv/' + workflow.pk;
+                    workflowIgvExcizedButton.className = 'stackSamplesIGV workflowIGVButton';
+                    workflowIgvExcizedButton.target = '_blank';
+                    workflowIgvExcizedButton.title = 'Workflow IGV';
+                    workflowIgvExcizedButton.style.fontWeight = 'bold'; // Make the text bold
+                    //workflowIgvExcizedButton.style.fontSize = 'small'; // Make the text smaller
+                    workflowIgvExcizedButton.textContent = 'IEGV';
+                    workflowIgvExcizedButton.style.backgroundColor = 'transparent'; // Remove the background color
+                    workflowIgvExcizedButton.setAttribute('aria-hidden', 'true');
+                    mappingIgv.append(workflowIgvExcizedButton);
+
+
                     // button to download a zip file with all mapping files 
                     var downloadMappingButton = document.createElement('a');
                     downloadMappingButton.href = 'teleflu_mapping_files/' + workflow.pk;

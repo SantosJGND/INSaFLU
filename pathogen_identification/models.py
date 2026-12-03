@@ -1850,6 +1850,8 @@ class TeleFluMappingExcized(models.Model):
         path=PICS.media_directory, blank=True, null=True
     )
 
+    is_successful = models.BooleanField(default=False)
+
     
 class TeleFluExcizedBam(models.Model):
 
