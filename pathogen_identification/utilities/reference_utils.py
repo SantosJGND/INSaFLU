@@ -1,12 +1,16 @@
+import gzip
 import logging
 import ntpath
 import os
 import re
 import shutil
+import subprocess
+import sys
 import time
 from abc import ABC, abstractmethod
+from dataclasses import dataclass
 from pathlib import Path
-from typing import Dict, Iterable, List, Optional, Tuple
+from typing import Dict, Iterable, Iterator, List, Optional, Set, Tuple
 
 import pandas as pd
 from Bio import SeqIO
@@ -36,10 +40,16 @@ from pathogen_identification.utilities.ncbi_tools import (LocalAssembly,
 from pathogen_identification.utilities.televir_bioinf import TelevirBioinf
 from pathogen_identification.utilities.utilities_general import (
     detect_id_columns, rename_columns_to_standard, simplify_name)
+from pathogen_identification.utilities.utilities_pipeline import (
+    SoftwareTreeUtils, Utils_Manager)
+from pathogen_identification.utilities.utilities_views import teleflu_node_info
 from settings.default_software_project_sample import DefaultProjectSoftware
 from utils.software import Software
 from utils.utils import PathUtils, Utils
 
+min_depth = 1
+flank= 10
+spacer= 10
 ################################################################################
 ############                                      ##############################
 ############   RECOVER ASSEMBLIES                 ##############################
@@ -1328,10 +1338,6 @@ def write_empty_bam(out_bam: str, fai: str, read_group: str) -> None:
     subprocess.run(["samtools", "view", "-b", "-o", out_bam, "-"],
                    input="\n".join(lines) + "\n", text=True, check=True)
 # ---------------------------------------------------------------- utilities
-import gzip
-import subprocess
-import sys
-from typing import Dict, Iterable, List, Optional, Tuple
 
 
 def log(msg: str) -> None:
@@ -1379,18 +1385,7 @@ def samtools_index(bam: str) -> None:
 
 
 
-MAPPERS: Dict[str, type] = {BwaMemMapper.name: BwaMemMapper}
-DEFAULT_MAPPER = BwaMemMapper.name
-min_depth = 1
-flank= 10
-spacer= 10
-from dataclasses import dataclass
-from typing import Set
 
-from pathogen_identification.utilities.utilities_pipeline import (
-    SoftwareTreeUtils, Utils_Manager)
-from pathogen_identification.utilities.utilities_views import teleflu_node_info
-from utils.utils import Utils
 
 
 @dataclass
@@ -1739,4 +1734,4 @@ def create_televir_excized_igv_report(teleflu_project_pk: int, leaf_pk: int) -> 
     if os.path.exists(teleflu_mapping.excise_directory):
         shutil.rmtree(teleflu_mapping.excise_directory)
     shutil.move(outdir_job, teleflu_mapping.excise_directory)
-    
+
