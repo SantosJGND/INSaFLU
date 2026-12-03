@@ -2105,7 +2105,7 @@ def load_teleflu_workflows(request):
 
                 params_df = utils_manager.get_leaf_parameters(mapping.leaf)
                 node_info = teleflu_node_info(params_df, mapping.leaf)
-                excision_success = TeleFluMappingExcized.objects.filter(mapping=mapping, is_success=True).exists()
+                excision_success = TeleFluMappingExcized.objects.filter(teleflu_mapping=mapping, is_successful=True).exists()
                 node_info["excision_success"] = excision_success
                 
 

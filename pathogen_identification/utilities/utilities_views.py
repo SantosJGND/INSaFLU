@@ -11,7 +11,8 @@ from django.urls import reverse
 from django.utils.safestring import mark_safe
 
 from constants.constants import Constants
-from fluwebvirus.settings import MEDIA_URL, STATIC_ROOT
+from fluwebvirus.settings import (BASE_DIR, MEDIA_ROOT, MEDIA_URL, STATIC_ROOT,
+                                  STATIC_URL, STATICFILES_DIRS)
 from managing_files.models import Sample as INSaFLU_Sample
 from pathogen_identification.constants_settings import \
     ConstantsSettings as PIConstantsSettings
@@ -38,6 +39,19 @@ from pathogen_identification.utilities.utilities_general import (
 from pathogen_identification.utilities.utilities_pipeline import Utils_Manager
 from settings.constants_settings import ConstantsSettings
 from settings.models import Parameter, Software
+
+
+def remove_pre_static(path: Optional[str]) -> str:
+    if not path:
+        return ""
+    cwd = os.getcwd()
+    if path.startswith(cwd):
+        path = path[len(cwd) :]
+
+    path = path.replace(STATIC_ROOT, STATIC_URL)
+    path = path.replace(MEDIA_ROOT, MEDIA_URL)
+    # path = mark_safe(path)
+    return path
 
 
 class QCSoftware:

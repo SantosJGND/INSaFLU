@@ -1831,23 +1831,23 @@ class TeleFluMappingExcized(models.Model):
         TelefluMapping, on_delete=models.CASCADE, blank=True, null=True
     )
     excized_reference = models.FilePathField(
-        path=PICS.media_directory, blank=True, null=True
+        path=PICS.media_directory, blank=True, null=True, max_length=1500
     )
 
     excized_reference_index = models.FilePathField(
-        path=PICS.media_directory, blank=True, null=True
+        path=PICS.media_directory, blank=True, null=True, max_length=1500
     )
 
     coverage_intervals = models.FilePathField(
-        path=PICS.media_directory, blank=True, null=True
+        path=PICS.media_directory, blank=True, null=True, max_length=1500
     )
 
     contigs_kept = models.FilePathField(
-        path=PICS.media_directory, blank=True, null=True
+        path=PICS.media_directory, blank=True, null=True, max_length=1500
     )
 
     vcf_file = models.FilePathField(
-        path=PICS.media_directory, blank=True, null=True
+        path=PICS.media_directory, blank=True, null=True, max_length=1500
     )
 
     is_successful = models.BooleanField(default=False)
@@ -1864,15 +1864,15 @@ class TeleFluExcizedBam(models.Model):
     )
 
     excized_vcf = models.FilePathField(
-        path=PICS.media_directory, blank=True, null=True
+        path=PICS.media_directory, blank=True, null=True, max_length=1500
     )
 
     excized_bam = models.FilePathField(
-        path=PICS.media_directory, blank=True, null=True
+        path=PICS.media_directory, blank=True, null=True, max_length=1500
     )
 
     excized_bam_index = models.FilePathField(
-        path=PICS.media_directory, blank=True, null=True
+        path=PICS.media_directory, blank=True, null=True, max_length=1500
     )
 
 

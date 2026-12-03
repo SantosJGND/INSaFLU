@@ -1522,6 +1522,7 @@ def create_televir_excized_igv_report(teleflu_project_pk: int, leaf_pk: int) -> 
             "vcf_file": ref_select.vcf,
             "technology": sample.technology,
             "sample": Sample(name=str(sample.name), r1=reads1, r2=reads2, bam=ref_select.bam_file_path),
+            "televir_sample": sample,
         }
 
     ### merge vcf files
@@ -1671,7 +1672,7 @@ def create_televir_excized_igv_report(teleflu_project_pk: int, leaf_pk: int) -> 
         sample_files_dicŧ[ s.name ] = {
             "bam": out_bam,
             "vcf": vcf,
-            "sample": s,
+            "sample": sample["televir_sample"],
         }
 
     log(f"done: {outdir_job} ({len(sample_dict)} sample(s), subset {subset_fa})")
@@ -1684,32 +1685,33 @@ def create_televir_excized_igv_report(teleflu_project_pk: int, leaf_pk: int) -> 
     log(f"excise directory created: {teleflu_mapping.excise_directory}")
 
     # 7. create TeleFluMappingExcized and TeleFluExcizedBam objects
-
-    excized_reference = TeleFluMappingExcized.objects.update_or_create(
+    from pathogen_identification.utilities.utilities_views import \
+        remove_pre_static
+    excized_reference, success = TeleFluMappingExcized.objects.update_or_create(
         teleflu_mapping=teleflu_mapping,
-        excized_reference=subset_fa.replace(outdir_job, teleflu_mapping.excise_directory),
-        excized_reference_fai=subset_fa.replace(outdir_job, teleflu_mapping.excise_directory) + ".fai",
-        excized_reference_bed=bed.replace(outdir_job, teleflu_mapping.excise_directory),
-        contigs_kept = contigs_file.replace(outdir_job, teleflu_mapping.excise_directory),
+        excized_reference=remove_pre_static(subset_fa.replace(outdir_job, teleflu_mapping.excise_directory)),
+        excized_reference_index=remove_pre_static(subset_fa.replace(outdir_job, teleflu_mapping.excise_directory) + ".fai"),
+        coverage_intervals=remove_pre_static(bed.replace(outdir_job, teleflu_mapping.excise_directory)),
+        contigs_kept=remove_pre_static(contigs_file.replace(outdir_job, teleflu_mapping.excise_directory)),
     )
 
     for sample_name, files in sample_files_dicŧ.items():
         out_bam = files["bam"].replace(outdir_job, teleflu_mapping.excise_directory)
         vcf = files["vcf"].replace(outdir_job, teleflu_mapping.excise_directory)
-        s = sample_dict[sample_name]
-        
-        excized_bam = TeleFluExcizedBam.objects.update_or_create(
+        sample = files["sample"]
+        print(sample)
+        excized_bam, success = TeleFluExcizedBam.objects.update_or_create(
             teleflu_mapping_excized=excized_reference,
             teleflu_sample=TeleFluSample.objects.get(
                 teleflu_project=teleflu_project,
-                televir_sample=s.sample,
+                televir_sample=sample,
             ),
-            excized_bam=out_bam,
-            excized_bam_index=out_bam + ".bai",
-            excized_vcf=vcf,
+            excized_bam=remove_pre_static(out_bam),
+            excized_bam_index=remove_pre_static(out_bam + ".bai"),
+            excized_vcf=remove_pre_static(vcf),
         )
     
-    excized_reference.is_success = True
+    excized_reference.is_successful = True
     excized_reference.save()
 
-
+    log(f"TeleFluMappingExcized and TeleFluExcizedBam objects created for {teleflu_mapping.excise_directory}")

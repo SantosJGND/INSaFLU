@@ -85,25 +85,12 @@ from pathogen_identification.utilities.utilities_pipeline import (
 from pathogen_identification.utilities.utilities_views import (
     EmptyRemapMain, RawReferenceUtils, ReportAggregateEmpty, ReportList,
     RunMainWrapper, SampleReadsRetrieve, SampleReferenceManager,
-    recover_assembly_contigs)
+    recover_assembly_contigs, remove_pre_static)
 from settings.constants_settings import ConstantsSettings as CS
 from utils.process_SGE import ProcessSched
 from utils.software import Software
 from utils.support_django_template import get_link_for_dropdown_item
 from utils.utils import PathUtils, ShowInfoMainPage, Utils
-
-
-def remove_pre_static(path: Optional[str]) -> str:
-    if not path:
-        return ""
-    cwd = os.getcwd()
-    if path.startswith(cwd):
-        path = path[len(cwd) :]
-
-    path = path.replace(STATIC_ROOT, STATIC_URL)
-    path = path.replace(MEDIA_ROOT, MEDIA_URL)
-    # path = mark_safe(path)
-    return path
 
 
 def process_query_string(query_string: Optional[str]):
@@ -1176,7 +1163,7 @@ class TelefluExcizedMappingIGV(BaseBreadcrumbMixin, LoginRequiredMixin, generic.
         ]
 
     def setup(self, request, *args, **kwargs):
-        super(TelefluMappingIGV, self).setup(request, *args, **kwargs)
+        super(TelefluExcizedMappingIGV, self).setup(request, *args, **kwargs)
 
         teleflu_mapping_pk = int(self.kwargs["pk"])
         teleflu_mapping = TelefluMapping.objects.get(pk=teleflu_mapping_pk)
@@ -1191,7 +1178,7 @@ class TelefluExcizedMappingIGV(BaseBreadcrumbMixin, LoginRequiredMixin, generic.
         self.kwargs["mapping_id"] = f"IGV Mapping Workflow {teleflu_mapping.leaf.id_str}"
 
     def get_context_data(self, **kwargs):
-        context = super(TelefluMappingIGV, self).get_context_data(**kwargs)
+        context = super(TelefluExcizedMappingIGV, self).get_context_data(**kwargs)
         televir_bioinf = TelevirBioinf()
 
         teleflu_mapping_pk = int(self.kwargs["pk"])
@@ -1239,10 +1226,10 @@ class TelefluExcizedMappingIGV(BaseBreadcrumbMixin, LoginRequiredMixin, generic.
         for mapping in televir_excized_samples:
             sample = mapping.teleflu_sample
             sample_dict[sample.pk] = {
-                "name": sample.name,
+                "name": sample.televir_sample.name,
                 "bam_file": remove_pre_static(mapping.excized_bam),
                 "bam_file_index": remove_pre_static(mapping.excized_bam_index),
-                "vcf_file": remove_pre_static(mapping.vcf),
+                "vcf_file": remove_pre_static(mapping.excized_vcf),
                 "sample": sample,
             }
 

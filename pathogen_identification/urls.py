@@ -39,7 +39,7 @@ urlpatterns = [
         name="teleflu_workflow_igv",
     ),
     path(
-        "teleflu_project/teleflu_workflow_igv/<int:pk>",
+        "teleflu_project/teleflu_excized_igv/<int:pk>",
         PIviews.TelefluExcizedMappingIGV.as_view(),
         name="teleflu_excized_igv",
     ),

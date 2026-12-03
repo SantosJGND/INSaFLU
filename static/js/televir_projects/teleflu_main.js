@@ -126,7 +126,7 @@ var load_teleflu_workflows = function () {
 
 
                     var workflowIgvExcizedButton = document.createElement('a');
-                    workflowIgvExcizedButton.href = 'teleflu_workflow_igv/' + workflow.pk;
+                    workflowIgvExcizedButton.href = 'teleflu_excized_igv/' + workflow.pk;
                     workflowIgvExcizedButton.className = 'stackSamplesIGV workflowIGVButton';
                     workflowIgvExcizedButton.target = '_blank';
                     workflowIgvExcizedButton.title = 'Workflow IGV';

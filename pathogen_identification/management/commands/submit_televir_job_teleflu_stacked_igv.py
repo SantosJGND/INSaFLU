@@ -75,10 +75,10 @@ class Command(BaseCommand):
 
         # UTILITIES
         try:
-            create_teleflu_igv_report(
-                teleflu_project_pk=teleflu_project.pk,
-                leaf_pk=teleflu_mapping.leaf.pk,
-            )
+            #create_teleflu_igv_report(
+            #    teleflu_project_pk=teleflu_project.pk,
+            #    leaf_pk=teleflu_mapping.leaf.pk,
+            #)
 
             create_televir_excized_igv_report(
                 teleflu_project_pk=teleflu_project.pk,
