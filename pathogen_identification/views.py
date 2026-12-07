@@ -1134,6 +1134,18 @@ class TelefluProjectView(BaseBreadcrumbMixin, LoginRequiredMixin, generic.Create
         return context
 
 
+def first_fai_sequence(fai_path):
+    """
+    Return the name of the first sequence listed in a FASTA index (.fai), or None
+    """
+    try:
+        with open(fai_path) as fai:
+            first_line = fai.readline().strip()
+    except OSError:
+        return None
+    return first_line.split("\t")[0] if first_line else None
+
+
 class TelefluExcizedMappingIGV(BaseBreadcrumbMixin, LoginRequiredMixin, generic.TemplateView):
     """
     Teleflu Mapping IGV
@@ -1186,18 +1198,21 @@ class TelefluExcizedMappingIGV(BaseBreadcrumbMixin, LoginRequiredMixin, generic.
         teleflu_project = teleflu_mapping.teleflu_project
 
         if teleflu_project is None:
-            return False
+            context["igv_error"] = "Teleflu project not found for this mapping."
+            return context
         
         televir_project_index = teleflu_project.televir_project.pk
 
         ### get reference
         if teleflu_project.raw_reference is None:
-            return False
+            context["igv_error"] = "No reference is associated with this project."
+            return context
         
         teleflu_reference = teleflu_project.raw_reference
 
         if teleflu_reference.file_path is None:
-            return False
+            context["igv_error"] = "Reference file is missing for this project."
+            return context
         from pathogen_identification.models import (TeleFluExcizedBam,
                                                     TeleFluMappingExcized)
         teleflu_excized = TeleFluMappingExcized.objects.get(teleflu_mapping=teleflu_mapping)
@@ -1207,6 +1222,7 @@ class TelefluExcizedMappingIGV(BaseBreadcrumbMixin, LoginRequiredMixin, generic.
         reference_index = reference_file + ".fai"
         if os.path.exists(reference_index) is False:
             televir_bioinf.index_fasta(reference_file)
+        locus = first_fai_sequence(reference_index)
         reference_file = remove_pre_static(reference_file)
         reference_index = remove_pre_static(reference_index)
         # televir_reference
@@ -1216,6 +1232,7 @@ class TelefluExcizedMappingIGV(BaseBreadcrumbMixin, LoginRequiredMixin, generic.
             "reference": reference_file,
             "reference_index": reference_index,
             "reference_name": teleflu_reference.description,
+            "locus": locus,
         }
 
         # samples
@@ -1233,8 +1250,8 @@ class TelefluExcizedMappingIGV(BaseBreadcrumbMixin, LoginRequiredMixin, generic.
                 "sample": sample,
             }
 
-            igv_genome_options["reference"] = reference_file
-            igv_genome_options["reference_index"] = reference_index
+        igv_genome_options["reference"] = reference_file
+        igv_genome_options["reference_index"] = reference_index
 
         context["igv_genome"] = igv_genome_options
         context["samples"] = sample_dict
@@ -1302,23 +1319,27 @@ class TelefluMappingIGV(BaseBreadcrumbMixin, LoginRequiredMixin, generic.Templat
         teleflu_project = teleflu_mapping.teleflu_project
 
         if teleflu_project is None:
-            return False
+            context["igv_error"] = "Teleflu project not found for this mapping."
+            return context
         
         televir_project_index = teleflu_project.televir_project.pk
 
         ### get reference
         if teleflu_project.raw_reference is None:
-            return False
+            context["igv_error"] = "No reference is associated with this project."
+            return context
         
         teleflu_reference = teleflu_project.raw_reference
 
         if teleflu_reference.file_path is None:
-            return False
+            context["igv_error"] = "Reference file is missing for this project."
+            return context
 
         reference_file = teleflu_reference.file_path
         reference_index = reference_file + ".fai"
         if os.path.exists(reference_index) is False:
             televir_bioinf.index_fasta(reference_file)
+        locus = first_fai_sequence(reference_index)
         reference_file = remove_pre_static(reference_file)
         reference_index = remove_pre_static(reference_index)
         # televir_reference
@@ -1328,6 +1349,7 @@ class TelefluMappingIGV(BaseBreadcrumbMixin, LoginRequiredMixin, generic.Templat
             "reference": reference_file,
             "reference_index": reference_index,
             "reference_name": teleflu_reference.description,
+            "locus": locus,
         }
 
         # samples
@@ -1367,6 +1389,7 @@ class TelefluMappingIGV(BaseBreadcrumbMixin, LoginRequiredMixin, generic.Templat
             igv_genome_options["reference_index"] = remove_pre_static(
                 ref_select.fai_file_path
             )
+            igv_genome_options["locus"] = first_fai_sequence(ref_select.fai_file_path)
 
         context["igv_genome"] = igv_genome_options
         context["samples"] = sample_dict
@@ -1475,12 +1498,14 @@ class INSaFLUMappingIGV(LoginRequiredMixin, generic.TemplateView):
         ### get reference
         teleflu_reference = teleflu_project.raw_reference
         if teleflu_reference is None:
-            return False
+            context["igv_error"] = "No reference is associated with this project."
+            return context
 
         reference_file = teleflu_reference.file_path
         reference_index = reference_file + ".fai"
         if os.path.exists(reference_index) is False:
             televir_bioinf.index_fasta(reference_file)
+        locus = first_fai_sequence(reference_index)
         reference_file = remove_pre_static(reference_file)
         reference_index = remove_pre_static(reference_index)
 
@@ -1488,6 +1513,7 @@ class INSaFLUMappingIGV(LoginRequiredMixin, generic.TemplateView):
             "reference": reference_file,
             "reference_index": reference_index,
             "reference_name": teleflu_project.raw_reference.description,
+            "locus": locus,
         }
 
         # samples
