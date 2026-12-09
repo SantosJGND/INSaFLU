@@ -880,14 +880,14 @@ class DefaultParameters(object):
         get software_name parameters, if it saved in database...
         """
         try:
-            software = Software.objects.get(
+            software = Software.objects.filter(
                 name=software_name,
                 owner=user,
                 type_of_use=type_of_use,
                 parameter__project=project,
                 technology__name=technology_name,
                 version_parameters=self.get_software_parameters_version(software_name),
-            )
+            ).first()
         except Software.DoesNotExist:
             if type_of_use == Software.TYPE_OF_USE_global:
                 try:
