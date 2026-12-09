@@ -2071,10 +2071,11 @@ class DefaultProjectSoftware(object):
             SoftwareNames.SOFTWARE_GENERATE_CONSENSUS_name,
             project_sample.sample.owner,
             Software.TYPE_OF_USE_project_sample,
+            ConstantsSettings.PIPELINE_NAME_intra_host_minor_variant_detection,
             None,
             project_sample,
             None,
-            ConstantsSettings.TECHNOLOGY_generic,
+            technology_name=ConstantsSettings.TECHNOLOGY_generic,
         )
         if not vect_parameters is None and len(vect_parameters) > 0:
             return vect_parameters[0].is_to_run

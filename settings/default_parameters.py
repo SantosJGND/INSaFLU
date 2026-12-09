@@ -869,6 +869,7 @@ class DefaultParameters(object):
         software_name,
         user,
         type_of_use,
+        pipeline_step,
         project,
         project_sample,
         sample,
@@ -883,6 +884,7 @@ class DefaultParameters(object):
                 name=software_name,
                 owner=user,
                 type_of_use=type_of_use,
+                parameter__project=project,
                 technology__name=technology_name,
                 version_parameters=self.get_software_parameters_version(software_name),
             )
