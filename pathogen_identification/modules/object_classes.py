@@ -523,7 +523,7 @@ class Read_class:
 
         self.base_filename = self.determine_file_name(filepath)
         self.clean_exo = None
-        self.clean = os.path.join(clean_dir, self.base_filename + ".clean.fastq.gz")
+        self.clean_filepath = os.path.join(clean_dir, self.base_filename + ".clean.fastq.gz")
         self.enriched_exo = None
         self.enriched = os.path.join(
             enriched_dir, self.base_filename + ".enriched.fastq.gz"
@@ -545,7 +545,7 @@ class Read_class:
         self.history = [self.current]
 
         self.logger.info(f"Read_class initialized: {self.filepath}")
-        self.logger.info(f"Read_class initialized: {self.clean}")
+        self.logger.info(f"Read_class initialized: {self.clean_filepath}")
         self.logger.info(f"Read_class initialized: {self.enriched}")
         self.logger.info(f"Read_class initialized: {self.depleted}")
 
@@ -562,10 +562,10 @@ class Read_class:
         self.prefix = new_prefix
         new_clean = os.path.join(clean_dir, self.base_filename + ".clean.fastq.gz")
 
-        if os.path.isfile(self.clean):
-            if new_clean != self.clean:
-                self.create_link(self.clean, new_clean)
-        self.clean = new_clean
+        if os.path.isfile(self.clean_filepath):
+            if new_clean != self.clean_filepath:
+                self.create_link(self.clean_filepath, new_clean)
+        self.clean_filepath = new_clean
 
         new_enriched = os.path.join(
             enriched_dir, self.base_filename + ".enriched.fastq.gz"
@@ -584,7 +584,7 @@ class Read_class:
         self.depleted = new_depleted
 
         if self.current_status == self.STATUS_CLEAN:
-            self.current = self.clean
+            self.current = self.clean_filepath
         elif self.current_status == self.STATUS_ENRICHED:
             self.current = self.enriched
         elif self.current_status == self.STATUS_DEPLETED:
@@ -721,11 +721,24 @@ class Read_class:
 
         self.depleted_read_number = reads_start - reads_end
 
-    def is_clean(self):
+    def clean(self):
+        """
+        move and set current status to clean.
+        """
+        
+        if not self.exists:
+            return
+
+        if os.path.isfile(self.clean_filepath) is False:
+            shutil.copy(self.current, self.clean_filepath)
+
+        self.set_clean()
+
+    def set_clean(self):
         """
         Set current status to clean.
         """
-        self.current = self.clean
+        self.current = self.clean_filepath
         self.read_number_clean = self.get_current_fastq_read_number()
         self.current_status = self.STATUS_CLEAN
         self.filepath = os.path.dirname(self.current)
@@ -876,7 +889,7 @@ class Read_class:
         print("current status: %s" % self.current_status)
 
         if self.current_status == self.STATUS_CLEAN:
-            self.clean = os.path.join(directory, os.path.basename(self.clean))
+            self.clean_filepath = os.path.join(directory, os.path.basename(self.clean_filepath))
 
         if self.current_status == self.STATUS_ENRICHED:
             self.enriched = os.path.join(directory, os.path.basename(self.enriched))
@@ -921,7 +934,7 @@ class Sample_runClass:
         threads: int = 1,
     ) -> None:
         self.cmd = RunCMD(
-            bin, prefix="sample", task="housekeeping", logdir=os.path.dirname(r1.clean)
+            bin, prefix="sample", task="housekeeping", logdir=os.path.dirname(r1.clean_filepath)
         )
         self.r1 = r1
         self.r2 = r2
@@ -934,7 +947,7 @@ class Sample_runClass:
         self.input = input
         self.threads = threads
 
-        self.QCdir = os.path.dirname(self.r1.clean)
+        self.QCdir = os.path.dirname(self.r1.clean_filepath)
 
         self.reads_before_processing = self.r1.read_number_raw + self.r2.read_number_raw
 

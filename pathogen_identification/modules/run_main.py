@@ -688,8 +688,8 @@ class Run_Deployment_Methods(RunDetail_main):
                 self.filtered_reads_dir,
                 self.type,
                 self.preprocess_method,
-                self.sample.r1.clean,
-                self.sample.r2.clean,
+                self.sample.r1.clean_filepath,
+                self.sample.r2.clean_filepath,
                 self.threads,
                 self.subsample,
                 logging_level=self.logger_level_detail,
@@ -1033,8 +1033,8 @@ class RunEngine_class(Run_Deployment_Methods):
         self.sample.input_fastqc_report = self.preprocess_drone.input_qc_report
         self.sample.processed_fastqc_report = self.preprocess_drone.processed_qc_report
 
-        self.sample.r1.is_clean()
-        self.sample.r2.is_clean()
+        self.sample.r1.clean()
+        self.sample.r2.clean()
         self.sample.reads_after_processing = self.sample.current_total_read_number()
         self.sample.get_fake_qc_data()
         self.sample.r1.clean_read_names()
@@ -1055,10 +1055,10 @@ class RunEngine_class(Run_Deployment_Methods):
         else:
             self.deploy_QC(fake_run=True)
 
-            shutil.copy(self.sample.r1.current, self.sample.r1.clean)
+            shutil.copy(self.sample.r1.current, self.sample.r1.clean_filepath)
 
             if self.sample.r2.exists:
-                shutil.copy(self.sample.r2.current, self.sample.r2.clean)
+                shutil.copy(self.sample.r2.current, self.sample.r2.clean_filepath)
 
             self.sample.qc_soft = "none"
             self.sample.input_fastqc_report = self.preprocess_drone.input_qc_report
@@ -1318,8 +1318,8 @@ class RunMainTree_class(Run_Deployment_Methods):
         self.sample.input_fastqc_report = self.preprocess_drone.input_qc_report
         self.sample.processed_fastqc_report = self.preprocess_drone.processed_qc_report
 
-        self.sample.r1.is_clean()
-        self.sample.r2.is_clean()
+        self.sample.r1.clean()
+        self.sample.r2.clean()
         self.sample.reads_after_processing = self.sample.current_total_read_number()
         self.sample.get_fake_qc_data()
         self.sample.r1.clean_read_names()
@@ -1343,10 +1343,10 @@ class RunMainTree_class(Run_Deployment_Methods):
         ):
             self.deploy_QC(fake_run=True)
 
-            shutil.copy(self.sample.r1.current, self.sample.r1.clean)
+            shutil.copy(self.sample.r1.current, self.sample.r1.clean_filepath)
 
             if self.sample.r2.exists:
-                shutil.copy(self.sample.r2.current, self.sample.r2.clean)
+                shutil.copy(self.sample.r2.current, self.sample.r2.clean_filepath)
 
             self.sample.qc_soft = "none"
 
