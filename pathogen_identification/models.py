@@ -1077,6 +1077,12 @@ class RunReadsRegister(models.Model):
     enriched_reads_r2 = models.CharField(
         max_length=1000, blank=True, null=True
     )  # enriched reads
+    enriched_excluded_reads_r1 = models.CharField(
+        max_length=1000, blank=True, null=True
+    )  # enriched excluded reads
+    enriched_excluded_reads_r2 = models.CharField(
+        max_length=1000, blank=True, null=True
+    )  # enriched excluded reads
 
     depleted_reads_r1 = models.CharField(
         max_length=1000, blank=True, null=True
@@ -1084,6 +1090,12 @@ class RunReadsRegister(models.Model):
     depleted_reads_r2 = models.CharField(
         max_length=1000, blank=True, null=True
     )  # depleted reads
+    depleted_excluded_reads_r1 = models.CharField(
+        max_length=1000, blank=True, null=True
+    )  # depleted excluded reads
+    depleted_excluded_reads_r2 = models.CharField(
+        max_length=1000, blank=True, null=True
+    )  # depleted excluded reads
 
 
 class TelevirRunQC(models.Model):
