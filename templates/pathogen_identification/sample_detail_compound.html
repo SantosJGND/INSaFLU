@@ -82,22 +82,37 @@
 
     /* title / description */
 
-    .species-title { display: flex; text-align: left; flex-direction: column; }
+    .species-title { display: flex; text-align: left; flex-direction: column; flex: 1 1 auto; min-width: 0; }
 
     .species-title h3 { margin: 0; }
     .species-title p { margin: 0; }
 
     /* larger, non-floating private reads */
     .species-meta {
-        white-space: nowrap;
+        margin-left: auto;
+        display: flex;
+        align-items: center;
+        justify-content: flex-end;
+        flex-wrap: wrap;
+        gap: 8px;
         font-size: 1.05rem; /* slightly larger */
-        margin-left: 12px;
     }
     .species-meta .badge {
         font-size: 1rem;
         padding: 6px 10px;
         line-height: 1;
         display: inline-block;
+    }
+    .species-meta .windows-covered {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        padding: 6px 10px;
+        border: 1px solid #d6e4f0;
+        border-radius: 10px;
+        background: #fff;
+        font-size: 1rem;
+        line-height: 1;
     }
 
     /* keep existing visual treatment */
@@ -207,7 +222,7 @@
     .slider-container {
         position: fixed;
         top: 30px; /* Adjust based on the top space */
-        right: 320px; /* Adjust based on the default width */
+        right: 500px; /* Adjust based on the default width */
         z-index: 1001; /* Ensure it appears above other content */
     }
 
@@ -440,17 +455,17 @@
                                         {% if species_bundle.species.taxid is not None %}
                                         <p class="mb-0 text-muted small">taxID: {{ species_bundle.species.taxid }}</p>
                                         {% endif %}
+                                    </div>
+                                    <div class="species-meta">
                                         <span class="badge badge-primary">
                                             Private reads: {{ species_bundle.total_private_counts|default:"0" }} ({{ species_bundle.total_private_percent }}%)
                                         </span>
-                                    </div>
-                                    <div class="species-meta">
                                         <span class="badge badge-info">
                                             Groups: {{ species_bundle.report_groups|length }}
                                         </span>
                                         {% if species_bundle.windows_covered %}
-                                        <span class="d-inline-flex align-items-center" title="Windows covered: {{ species_bundle.windows_covered }}">
-                                            <span class="small mr-2">Windows {{ species_bundle.windows_covered }} ({{ species_bundle.windows_covered_percent }}%)</span>
+                                        <span class="windows-covered" title="Windows covered: {{ species_bundle.windows_covered }}">
+                                            <span>Windows {{ species_bundle.windows_covered }} ({{ species_bundle.windows_covered_percent }}%)</span>
                                             <div class="progress" style="height:8px;width:100px;">
                                                 <div class="progress-bar {{ species_bundle.windows_covered_class }}" role="progressbar" style="width: {{ species_bundle.windows_covered_percent|default:0 }}%" aria-valuenow="{{ species_bundle.windows_covered_percent|default:0 }}" aria-valuemin="0" aria-valuemax="100"></div>
                                             </div>
