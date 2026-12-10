@@ -362,7 +362,7 @@ display: block;
     position: fixed;
     top: 72px;
     right: 20px;
-    width: 340px;
+    width: 500px;
     max-height: calc(100vh - 88px);
     overflow-y: auto;
     z-index: 1010;
@@ -443,11 +443,6 @@ display: block;
 .compound-report-layout .parent {
     height: auto;
     padding: 6px 8px;
-}
-
-.compound-report-layout .table td {
-    padding-top: 0.25rem;
-    padding-bottom: 0.25rem;
 }
 
 .compound-report-layout .extra-column {
