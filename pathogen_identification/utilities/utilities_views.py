@@ -497,6 +497,81 @@ class SampleReadsRetrieve:
         return processed_samples
 
 
+def parse_windows_covered(window_value):
+    """
+    Parse a 'covered/total' windows string into (covered, total, fraction).
+    Returns None when the value is missing, 'NA' or malformed.
+    """
+    if not window_value or "/" not in str(window_value):
+        return None
+
+    try:
+        covered, total = str(window_value).split("/")
+        covered, total = int(covered), int(total)
+    except (TypeError, ValueError):
+        return None
+
+    if total <= 0:
+        return None
+
+    return covered, total, covered / total
+
+
+def windows_percent_class(percent):
+    if percent is None:
+        return ""
+    if percent >= 66:
+        return "bg-success"
+    if percent >= 33:
+        return "bg-warning"
+    return "bg-danger"
+
+
+def summarize_reports(reports):
+    """
+    Summarize a list of report wrappers for a species/group header.
+
+    - windows covered: best fraction across reports
+    - mapping presence: whether reads and/or contigs were mapped
+    - workflows: distinct workflow leaves the reports were found in
+    """
+    best = None
+    had_reads = False
+    had_contigs = False
+    workflow_ids = set()
+
+    for report in reports:
+        parsed = parse_windows_covered(getattr(report, "windows_covered", None))
+        if parsed is not None and (best is None or parsed[2] > best[2]):
+            best = parsed
+
+        success = getattr(report, "mapping_success", None)
+        if success in ("reads", "reads and contigs"):
+            had_reads = True
+        if success in ("contigs", "reads and contigs"):
+            had_contigs = True
+
+        for run in getattr(report, "found_in_runs", []) or []:
+            leaf = None
+            parameter_set = getattr(run, "parameter_set", None)
+            if parameter_set is not None:
+                leaf = getattr(parameter_set, "leaf", None)
+            workflow_ids.add(leaf.pk if leaf is not None else getattr(run, "pk", None))
+
+    workflow_ids.discard(None)
+
+    percent = round(best[2] * 100, 1) if best is not None else None
+
+    return {
+        "windows_covered": f"{best[0]}/{best[1]}" if best is not None else None,
+        "windows_covered_percent": percent,
+        "windows_covered_class": windows_percent_class(percent),
+        "mapped_reads": had_reads,
+        "mapped_contigs": had_contigs,
+        "workflow_count": len(workflow_ids),
+    }
+
+
 class SampleReferenceManager:
     
     def __init__(self, sample: PIProject_Sample):
@@ -588,6 +663,26 @@ class SampleReferenceManager:
                 report.control_flag == FinalReport.CONTROL_FLAG_PRESENT for report_list in unassigned['report_groups'].values() for report in report_list
             )
             report_taxa.append(unassigned)
+
+        overall_total_private = sum(
+            taxon_report["total_private_counts"] for taxon_report in report_taxa
+        )
+
+        for taxon_report in report_taxa:
+            reports = [
+                report
+                for report_list in taxon_report["report_groups"].values()
+                for report in report_list
+            ]
+            taxon_report.update(summarize_reports(reports))
+            taxon_report["total_private_percent"] = (
+                round(
+                    100 * taxon_report["total_private_counts"] / overall_total_private,
+                    1,
+                )
+                if overall_total_private
+                else 0
+            )
         
         report_taxa = sorted(report_taxa, key=lambda x: len(x["report_groups"]), reverse=True)
         report_taxa = sorted(report_taxa, key=lambda x: x["total_private_counts"], reverse=True)
@@ -1554,6 +1649,7 @@ class ReportList:
             )
             report.private_reads = report_data.private_reads
             report.data_exists = report_data.data_exists
+            report.found_in_runs = list(report_data.found_in.all())
 
         return self
     

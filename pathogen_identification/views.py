@@ -85,7 +85,7 @@ from pathogen_identification.utilities.utilities_pipeline import (
 from pathogen_identification.utilities.utilities_views import (
     EmptyRemapMain, RawReferenceUtils, ReportAggregateEmpty, ReportList,
     RunMainWrapper, SampleReadsRetrieve, SampleReferenceManager,
-    recover_assembly_contigs, remove_pre_static)
+    recover_assembly_contigs, remove_pre_static, summarize_reports)
 from settings.constants_settings import ConstantsSettings as CS
 from utils.process_SGE import ProcessSched
 from utils.software import Software
@@ -2865,6 +2865,24 @@ class Sample_detail(BaseBreadcrumbMixin, LoginRequiredMixin, generic.CreateView)
             report_group: ReportList(list(report_group.reports.all())).fetch_report_data(report_group).sort_group_by_private_reads()
             for report_group in report_groups
         }
+
+        overall_total_private = sum(
+            (report_group.private_counts or 0) for report_group in sorted_reports
+        )
+
+        for report_group, report_list in sorted_reports.items():
+            report_summary = summarize_reports(list(report_list))
+            report_group.windows_covered = report_summary["windows_covered"]
+            report_group.windows_covered_percent = report_summary["windows_covered_percent"]
+            report_group.windows_covered_class = report_summary["windows_covered_class"]
+            report_group.mapped_reads = report_summary["mapped_reads"]
+            report_group.mapped_contigs = report_summary["mapped_contigs"]
+            report_group.workflow_count = report_summary["workflow_count"]
+            report_group.total_private_percent = (
+                round(100 * (report_group.private_counts or 0) / overall_total_private, 1)
+                if overall_total_private
+                else 0
+            )
 
         reported_taxa = {
             report_group: report_group.main_species for report_group in report_groups
