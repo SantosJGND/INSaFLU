@@ -281,11 +281,15 @@ class SampleReadsRetrieve:
         ):
             return None
 
+
         if params_df is None:
             params_df = self.utils.get_leaf_parameters(
                 register.run.parameter_set.leaf
             )
             params_df.set_index("module", inplace=True)
+            psample = ProcessedSample(
+                sample=run.run.parameter_set.sample,
+            )
 
         if ConstantsSettings.PIPELINE_NAME_host_depletion in params_df.index:
 
