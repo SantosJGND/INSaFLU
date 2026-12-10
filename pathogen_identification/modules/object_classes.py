@@ -525,10 +525,16 @@ class Read_class:
         self.clean_exo = None
         self.clean_filepath = os.path.join(clean_dir, self.base_filename + ".clean.fastq.gz")
         self.enriched_exo = None
+        self.enriched_excluded = os.path.join(
+            enriched_dir, self.base_filename + ".enriched_excluded.fastq.gz"
+        )
         self.enriched = os.path.join(
             enriched_dir, self.base_filename + ".enriched.fastq.gz"
         )
         self.depleted_exo = None
+        self.depleted_excluded = os.path.join(
+            depleted_dir, self.base_filename + ".depleted_excluded.fastq.gz"
+        )
         self.depleted = os.path.join(
             depleted_dir, self.base_filename + ".depleted.fastq.gz"
         )
@@ -570,18 +576,34 @@ class Read_class:
         new_enriched = os.path.join(
             enriched_dir, self.base_filename + ".enriched.fastq.gz"
         )
+        new_enriched_excluded = os.path.join(
+            enriched_dir, self.base_filename + ".enriched_excluded.fastq.gz"
+        )
         if os.path.isfile(self.enriched):
             if new_enriched != self.enriched:
                 self.create_link(self.enriched, new_enriched)
+        if os.path.isfile(self.enriched_excluded):
+            if new_enriched_excluded != self.enriched_excluded:
+                self.create_link(self.enriched_excluded, new_enriched_excluded)
+        
         self.enriched = new_enriched
+        self.enriched_excluded = new_enriched_excluded
 
         new_depleted = os.path.join(
             depleted_dir, self.base_filename + ".depleted.fastq.gz"
         )
+        new_depleted_excluded = os.path.join(
+            depleted_dir, self.base_filename + ".depleted_excluded.fastq.gz"
+        )
         if os.path.isfile(self.depleted):
             if new_depleted != self.depleted:
                 self.create_link(self.depleted, new_depleted)
+        if os.path.isfile(self.depleted_excluded):
+            if new_depleted_excluded != self.depleted_excluded:
+                self.create_link(self.depleted_excluded, new_depleted_excluded)
+
         self.depleted = new_depleted
+        self.depleted_excluded = new_depleted_excluded
 
         if self.current_status == self.STATUS_CLEAN:
             self.current = self.clean_filepath
@@ -686,15 +708,18 @@ class Read_class:
         """
         self.history.append(self.current)
 
-    def enrich(self, read_list):
+    def enrich(self, read_list_to_keep):
         """
         filter reads and set current status to enriched.
         """
 
         reads_start = self.get_current_fastq_read_number()
+        current_reads = self.get_read_names_fastq()
+        read_list_exclude = list(set(current_reads) - set(read_list_to_keep))
 
-        if len(read_list) > 0:
-            self.read_filter_move(read_list, self.enriched)
+        if len(read_list_to_keep) > 0:
+            self.read_filter_move(read_list_exclude, self.enriched_excluded)
+            self.read_filter_move(read_list_to_keep, self.enriched)
             self.set_enriched()
             self.is_enriched = True
 
@@ -712,6 +737,7 @@ class Read_class:
         read_list_to_keep = list(set(current_reads) - set(read_list))
 
         if len(read_list_to_keep) > 0:
+            self.read_filter_move(read_list, self.depleted_excluded)
             self.read_filter_move(read_list_to_keep, self.depleted)
             self.remove_duplicate_reads()
             self.set_depleted()
@@ -893,9 +919,19 @@ class Read_class:
 
         if self.current_status == self.STATUS_ENRICHED:
             self.enriched = os.path.join(directory, os.path.basename(self.enriched))
+            if os.path.exists(self.enriched_excluded):
+                final_excluded_file = os.path.join(directory, os.path.basename(self.enriched_excluded))
+                if os.path.exists(final_excluded_file) is False:
+                    shutil.copy(self.enriched_excluded, directory)
+                self.enriched_excluded = os.path.join(directory, os.path.basename(self.enriched_excluded))
 
         if self.current_status == self.STATUS_DEPLETED:
             self.depleted = os.path.join(directory, os.path.basename(self.depleted))
+            if os.path.exists(self.depleted_excluded):
+                final_excluded_file = os.path.join(directory, os.path.basename(self.depleted_excluded))
+                if os.path.exists(final_excluded_file) is False:
+                    shutil.copy(self.depleted_excluded, directory)
+                self.depleted_excluded = os.path.join(directory, os.path.basename(self.depleted_excluded))
 
 
         self.filepath = self.current
