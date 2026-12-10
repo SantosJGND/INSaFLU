@@ -448,7 +448,7 @@
                                 <div class="species-header d-flex">
                                     <!-- species-level collapse/expand toggle (start collapsed) -->
                                     <button type="button" class="btn btn-sm btn-outline-secondary species-toggle-btn" aria-expanded="false" title="Expand species">
-                                        <i class="fa fa-chevron-up" aria-hidden="true"></i>
+                                        <i class="fa fa-chevron-down" aria-hidden="true"></i>
                                     </button>
                                     <div class="species-title">
                                         <h3 class="mb-0">Species: {{ species_bundle.species.name }}</h3>
@@ -816,6 +816,7 @@
             </div>
             {% if sort_performed %}
             <aside id="summary" class="compound-heatmap-rail rail-hidden" aria-label="Read overlap summary">
+                <div class="rail-resize-handle" title="Drag to resize"></div>
                 <div class="rail-heading">
                     <h6>Read overlap</h6>
                     <button id="close-summary" class="btn btn-secondary btn-sm">Close</button>
@@ -833,9 +834,6 @@
                     </div>
                     <script>
                         createHeatmapClades('{{ clade_heatmap_json|safe }}', "clade-heatmap");
-                        if (window.Plotly) {
-                            Plotly.relayout("clade-heatmap", {"width": document.getElementById("clade-heatmap").clientWidth || 320});
-                        }
                     </script>
                     {% if overlap_heatmap_available %}
                     <div id="plot" class="plot-container">
@@ -893,6 +891,31 @@
     var compoundLayout = document.querySelector('.compound-report-layout');
     var compoundRail = document.querySelector('.compound-heatmap-rail');
 
+    function railHeatmapWidth() {
+        if (compoundRail) {
+            var style = window.getComputedStyle(compoundRail);
+            var width = compoundRail.clientWidth
+                - parseFloat(style.paddingLeft || 0)
+                - parseFloat(style.paddingRight || 0);
+            if (width > 0) {
+                return width;
+            }
+        }
+        return 320;
+    }
+
+    function resizeRailHeatmaps() {
+        if (!window.Plotly) {
+            return;
+        }
+        ['clade-heatmap', 'group-heatmap'].forEach(function (id) {
+            var el = document.getElementById(id);
+            if (el && el.data) {
+                Plotly.relayout(id, {'width': railHeatmapWidth()});
+            }
+        });
+    }
+
     function setCompoundRailVisible(visible) {
         if (!compoundLayout || !compoundRail) {
             return;
@@ -908,20 +931,121 @@
                 ? 'Hide Read Overlap Summary'
                 : 'Read Overlap Summary';
         }
-        if (visible && window.Plotly && Plotly.Plots) {
-            window.setTimeout(function () {
-                ['clade-heatmap', 'group-heatmap'].forEach(function (id) {
-                    if (document.getElementById(id)) {
-                        Plotly.Plots.resize(id);
-                    }
-                });
-            }, 50);
+        if (visible) {
+            window.setTimeout(resizeRailHeatmaps, 50);
         }
     }
 
     if (compoundRail) {
         setCompoundRailVisible(!compoundRail.classList.contains('rail-hidden'));
     }
+
+    var RAIL_WIDTH_KEY = 'compoundRailWidth';
+    var RAIL_MIN_WIDTH = 320;
+
+    function railMaxWidth() {
+        return Math.max(RAIL_MIN_WIDTH, window.innerWidth - 60);
+    }
+
+    function applyRailWidth(width) {
+        if (!compoundPageLayout) {
+            return width;
+        }
+        width = Math.max(RAIL_MIN_WIDTH, Math.min(railMaxWidth(), width));
+        compoundPageLayout.style.setProperty('--compound-rail-width', width + 'px');
+        return width;
+    }
+
+    function currentRailWidth() {
+        return compoundRail
+            ? compoundRail.getBoundingClientRect().width
+            : 500;
+    }
+
+    (function restoreRailWidth() {
+        try {
+            var stored = parseFloat(localStorage.getItem(RAIL_WIDTH_KEY));
+            if (!isNaN(stored) && window.innerWidth > 1200) {
+                applyRailWidth(stored);
+            }
+        } catch (e) {}
+    })();
+
+    (function initRailResize() {
+        var handle = compoundRail
+            ? compoundRail.querySelector('.rail-resize-handle')
+            : null;
+        if (!handle) {
+            return;
+        }
+
+        var startX = 0;
+        var startWidth = 0;
+        var dragging = false;
+        var frame = null;
+
+        function onMove(event) {
+            if (!dragging) {
+                return;
+            }
+            applyRailWidth(startWidth + (startX - event.clientX));
+            if (frame) {
+                return;
+            }
+            frame = window.requestAnimationFrame(function () {
+                frame = null;
+                resizeRailHeatmaps();
+            });
+        }
+
+        function onUp() {
+            if (!dragging) {
+                return;
+            }
+            dragging = false;
+            document.body.style.userSelect = '';
+            handle.classList.remove('dragging');
+            document.removeEventListener('pointermove', onMove);
+            document.removeEventListener('pointerup', onUp);
+            var finalWidth = applyRailWidth(currentRailWidth());
+            resizeRailHeatmaps();
+            try {
+                localStorage.setItem(RAIL_WIDTH_KEY, finalWidth);
+            } catch (e) {}
+        }
+
+        handle.addEventListener('pointerdown', function (event) {
+            if (window.innerWidth <= 1200) {
+                return;
+            }
+            event.preventDefault();
+            dragging = true;
+            startX = event.clientX;
+            startWidth = currentRailWidth();
+            document.body.style.userSelect = 'none';
+            handle.classList.add('dragging');
+            if (handle.setPointerCapture) {
+                try {
+                    handle.setPointerCapture(event.pointerId);
+                } catch (e) {}
+            }
+            document.addEventListener('pointermove', onMove);
+            document.addEventListener('pointerup', onUp);
+        });
+    })();
+
+    window.addEventListener('resize', function () {
+        if (window.innerWidth <= 1200 || !compoundPageLayout) {
+            return;
+        }
+        var stored = parseFloat(
+            window.getComputedStyle(compoundPageLayout)
+                .getPropertyValue('--compound-rail-width')
+        );
+        if (!isNaN(stored)) {
+            applyRailWidth(stored);
+        }
+    });
 
     if (document.getElementById('toggle-summary')) {
         document.getElementById('toggle-summary').addEventListener('click', function() {
@@ -962,7 +1086,7 @@
         }
         createHeatmap(heatmapJson, 'group-heatmap');
         if (window.Plotly) {
-            Plotly.relayout('group-heatmap', {'width': heatmapDiv.clientWidth || 320});
+            Plotly.relayout('group-heatmap', {'width': railHeatmapWidth()});
         }
     });
 

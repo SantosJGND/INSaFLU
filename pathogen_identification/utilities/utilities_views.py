@@ -270,7 +270,11 @@ class SampleReadsRetrieve:
         if registered_runs.count() == 0:
             return []
 
+
         for run in registered_runs:
+            psample = ProcessedSample(
+                sample=run.run.parameter_set.sample,
+            )
 
             if ConstantsSettings.PIPELINE_NAME_host_depletion in params_df.index:
                 
@@ -284,10 +288,6 @@ class SampleReadsRetrieve:
                 host_depletion_parameters = params_df.loc[
                     ConstantsSettings.PIPELINE_NAME_host_depletion, "value"
                 ]
-
-                psample = ProcessedSample(
-                    sample=run.run.parameter_set.sample,
-                )
 
                 psample.host_depletion = True
                 psample.process_type = ConstantsSettings.PIPELINE_NAME_host_depletion
@@ -326,9 +326,6 @@ class SampleReadsRetrieve:
                         qc_multiple.add_software(software_qc)
                     psample.software_qc = qc_multiple
                 
-                print(psample.processed_path_r1)
-                print(run.depleted_reads_r1)
-
                 if ConstantsSettings.PIPELINE_NAME_validation_qc in params_df.index:
                     psample.process_type = f"{ConstantsSettings.PIPELINE_NAME_validation_qc} + {psample.process_type}"
                     psample.qc = True
@@ -352,8 +349,7 @@ class SampleReadsRetrieve:
                 processed_samples.append(psample)
 
             elif ConstantsSettings.PIPELINE_NAME_viral_enrichment in params_df.index:
-                print(f"Processing viral enrichment for run {run.pk}")
-                print(run.enriched_reads_r1 )
+
                 if os.path.exists(run.enriched_reads_r1) is False:
                     continue
 
@@ -364,9 +360,7 @@ class SampleReadsRetrieve:
                     ConstantsSettings.PIPELINE_NAME_viral_enrichment, "value"
                 ]
 
-                psample = ProcessedSample(
-                    sample=run.run.parameter_set.sample,
-                )
+
 
                 psample.enrichment = True
                 psample.process_type = ConstantsSettings.PIPELINE_NAME_viral_enrichment
@@ -416,10 +410,6 @@ class SampleReadsRetrieve:
                 if os.path.exists(run.qc_reads_r1) is False:
                     continue
 
-                psample = ProcessedSample(
-                    sample=run.run.parameter_set.sample,
-                )
-
                 qc_block = params_df.loc[
                     params_df.index == ConstantsSettings.PIPELINE_NAME_extra_qc
                 ]
@@ -443,10 +433,6 @@ class SampleReadsRetrieve:
             elif ConstantsSettings.PIPELINE_NAME_validation_qc in params_df.index:
                 if os.path.exists(run.qc_reads_r1) is False:
                     continue
-
-                psample = ProcessedSample(
-                    sample=run.run.parameter_set.sample,
-                )
 
                 qc_block = params_df.loc[
                     params_df.index == ConstantsSettings.PIPELINE_NAME_validation_qc
