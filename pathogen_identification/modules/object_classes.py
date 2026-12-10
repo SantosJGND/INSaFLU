@@ -522,9 +522,9 @@ class Read_class:
         self.ps_pk = ps_pk
 
         self.base_filename = self.determine_file_name(filepath)
-        self.clean_exo = None
+        self.clean_exo: str | None = None
         self.clean_filepath = os.path.join(clean_dir, self.base_filename + ".clean.fastq.gz")
-        self.enriched_exo = None
+        self.enriched_exo: str | None = None
         self.enriched_excluded = os.path.join(
             enriched_dir, self.base_filename + ".enriched_excluded.fastq.gz"
         )
@@ -1265,7 +1265,7 @@ class SoftwareUnit:
         return ("", "", "")
 
     @staticmethod
-    def find_enriched_reads(ps_pk: int) -> Tuple[str, str]:
+    def find_enriched_reads(ps_pk: int) -> Tuple[str, str, str, str]:
         """
         Find reads
         """
@@ -1289,15 +1289,26 @@ class SoftwareUnit:
                     else ""
                 )
 
-                return (processed_reads_r1, processed_reads_r2)
+                processed_excluded_r1 = (
+                    read_register.enriched_excluded_reads_r1
+                    if read_register.enriched_excluded_reads_r1
+                    else ""
+                )
+                processed_excluded_r2 = (
+                    read_register.enriched_excluded_reads_r2
+                    if read_register.enriched_excluded_reads_r2
+                    else ""     
+                )
+
+                return (processed_reads_r1, processed_reads_r2, processed_excluded_r1, processed_excluded_r2)
 
             except RunReadsRegister.DoesNotExist:
                 continue
 
-        return ("", "")
+        return ("", "", "", "")
 
     @staticmethod
-    def find_depleted_reads(ps_pk: int) -> Tuple[str, str]:
+    def find_depleted_reads(ps_pk: int) -> Tuple[str, str, str, str]:
         """
         Find reads
         """
@@ -1319,12 +1330,23 @@ class SoftwareUnit:
                     else ""
                 )
 
-                return (processed_reads_r1, processed_reads_r2)
+                processed_excluded_r1 = (
+                    read_register.depleted_excluded_reads_r1
+                    if read_register.depleted_excluded_reads_r1
+                    else ""
+                )
+                processed_excluded_r2 = (
+                    read_register.depleted_excluded_reads_r2
+                    if read_register.depleted_excluded_reads_r2
+                    else ""
+                )
+
+                return (processed_reads_r1, processed_reads_r2, processed_excluded_r1, processed_excluded_r2)
 
             except RunReadsRegister.DoesNotExist:
                 continue
 
-        return ("", "")
+        return ("", "", "", "")
 
     @staticmethod
     def enriched_read_number(ps_pk: int) -> int:
@@ -1386,7 +1408,7 @@ class SoftwareUnit:
         """
 
         for leaf_pk in self.leaves:
-            enriched_r1, enriched_r2 = self.find_enriched_reads(leaf_pk)
+            enriched_r1, enriched_r2, _, _ = self.find_enriched_reads(leaf_pk)
 
             if self.check_return_reads(enriched_r1, enriched_r2):
                 return True
@@ -1399,36 +1421,36 @@ class SoftwareUnit:
         """
 
         for leaf_pk in self.leaves:
-            depleted_r1, depleted_r2 = self.find_depleted_reads(leaf_pk)
+            depleted_r1, depleted_r2, _, _ = self.find_depleted_reads(leaf_pk)
 
             if self.check_return_reads(depleted_r1, depleted_r2):
                 return True
 
         return False
 
-    def retrieve_enriched_reads(self) -> Tuple[str, str]:
+    def retrieve_enriched_reads(self) -> Tuple[str, str, str, str]:
         """
         Retrieve enriched reads
         """
 
         for leaf_pk in self.leaves:
-            enriched_r1, enriched_r2 = self.find_enriched_reads(leaf_pk)
+            enriched_r1, enriched_r2, processed_excluded_r1, processed_excluded_r2= self.find_enriched_reads(leaf_pk)
             if self.check_return_reads(enriched_r1, enriched_r2):
-                return (enriched_r1, enriched_r2)
+                return (enriched_r1, enriched_r2, processed_excluded_r1, processed_excluded_r2)
 
-        return ("", "")
+        return ("", "", "", "")
 
-    def retrieve_depleted_reads(self) -> Tuple[str, str]:
+    def retrieve_depleted_reads(self) -> Tuple[str, str, str, str]:
         """
         Retrieve depleted reads
         """
 
         for leaf_pk in self.leaves:
-            depleted_r1, depleted_r2 = self.find_depleted_reads(leaf_pk)
+            depleted_r1, depleted_r2, depleted_excluded_r1, depleted_excluded_r2 = self.find_depleted_reads(leaf_pk)
             if self.check_return_reads(depleted_r1, depleted_r2):
-                return (depleted_r1, depleted_r2)
+                return (depleted_r1, depleted_r2, depleted_excluded_r1, depleted_excluded_r2)
 
-        return ("", "")
+        return ("", "", "", "")
 
     def retrieve_qc_reads(self) -> Tuple[str, str]:
         """

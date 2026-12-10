@@ -1369,20 +1369,26 @@ class RunMainTree_class(Run_Deployment_Methods):
             if self.enrichment_method.check_enriched_exist():
                 print("Enriched reads exist, retrieving")
 
-                r1_proc, r2_proc = self.enrichment_method.retrieve_enriched_reads()
+                r1_proc, r2_proc, r1_ex_proc, r2_ex_proc = self.enrichment_method.retrieve_enriched_reads()
                 enriched_read_number = self.enrichment_method.get_enriched_read_number()
                 print(f"Enriched read number: {enriched_read_number}")
                 if self.type == ConstantsSettings.PAIR_END:
                     enriched_read_number = enriched_read_number / 2
                     self.sample.r2.enriched_read_number = enriched_read_number
+                
                 self.sample.r1.enriched_read_number = enriched_read_number
-
                 self.sample.r1.enriched_exo = r1_proc
                 shutil.copy(r1_proc, self.sample.r1.enriched)
+                
+                if os.path.exists(r1_ex_proc):
+                    shutil.copy(r1_ex_proc, self.sample.r1.enriched_excluded)
 
-                if self.type == ConstantsSettings.PAIR_END:
+                if self.type == ConstantsSettings.PAIR_END and r2_proc is not None:
                     self.sample.r2.enriched_exo = r2_proc
                     shutil.copy(r2_proc, self.sample.r2.enriched)
+                    if os.path.exists(r2_ex_proc):
+                        shutil.copy(r2_ex_proc, self.sample.r2.enriched_excluded)
+
                 print("Enriched reads retrieved")
                 self.sample.r1.set_enriched()
                 self.sample.r2.set_enriched()
@@ -1404,19 +1410,24 @@ class RunMainTree_class(Run_Deployment_Methods):
         if self.depletion:
 
             if self.depletion_method.check_depleted_exist():
-                r1_proc, r2_proc = self.depletion_method.retrieve_depleted_reads()
+                r1_proc, r2_proc, r1_ex_proc, r2_ex_proc = self.depletion_method.retrieve_depleted_reads()
                 depleted_read_number = self.depletion_method.get_depleted_read_number()
                 if self.type == ConstantsSettings.PAIR_END:
                     depleted_read_number = depleted_read_number / 2
                     self.sample.r2.depleted_read_number = depleted_read_number
                 self.sample.r1.depleted_read_number = depleted_read_number
 
+                # move the files to the correct location
                 self.sample.r1.depleted_exo = r1_proc
                 shutil.copy(r1_proc, self.sample.r1.depleted)
+                if os.path.exists(r1_ex_proc):
+                    shutil.copy(r1_ex_proc, self.sample.r1.depleted_excluded)
 
-                if self.type == ConstantsSettings.PAIR_END:
+                if self.type == ConstantsSettings.PAIR_END and r2_proc is not None:
                     self.sample.r2.depleted_exo = r2_proc
                     shutil.copy(r2_proc, self.sample.r2.depleted)
+                    if os.path.exists(r2_ex_proc):
+                        shutil.copy(r2_ex_proc, self.sample.r2.depleted_excluded)
 
                 self.sample.r1.set_depleted()
                 self.sample.r2.set_depleted()
