@@ -2960,6 +2960,15 @@ class Sample_detail(BaseBreadcrumbMixin, LoginRequiredMixin, generic.CreateView)
             seen_preprocessing_paths.add(key)
             preprocessing_downloads.append(entry)
 
+        def derive_excluded(register_value, kept_path, kept_suffix, excluded_suffix):
+            if SampleReadsRetrieve._safe_exists(register_value):
+                return register_value
+            if kept_path and kept_path.endswith(kept_suffix):
+                candidate = kept_path[: -len(kept_suffix)] + excluded_suffix
+                if SampleReadsRetrieve._safe_exists(candidate):
+                    return candidate
+            return None
+
         add_preprocessing_download(
             "Processed (final)",
             run_main_pipeline.processed_reads_r1,
@@ -2973,8 +2982,18 @@ class Sample_detail(BaseBreadcrumbMixin, LoginRequiredMixin, generic.CreateView)
             )
             add_preprocessing_download(
                 "Enriched — filtered out",
-                run_reads_register.enriched_excluded_reads_r1,
-                run_reads_register.enriched_excluded_reads_r2,
+                derive_excluded(
+                    run_reads_register.enriched_excluded_reads_r1,
+                    run_reads_register.enriched_reads_r1,
+                    ".enriched.fastq.gz",
+                    ".enriched_excluded.fastq.gz",
+                ),
+                derive_excluded(
+                    run_reads_register.enriched_excluded_reads_r2,
+                    run_reads_register.enriched_reads_r2,
+                    ".enriched.fastq.gz",
+                    ".enriched_excluded.fastq.gz",
+                ),
             )
             add_preprocessing_download(
                 "Depleted",
@@ -2983,8 +3002,18 @@ class Sample_detail(BaseBreadcrumbMixin, LoginRequiredMixin, generic.CreateView)
             )
             add_preprocessing_download(
                 "Depleted — filtered out",
-                run_reads_register.depleted_excluded_reads_r1,
-                run_reads_register.depleted_excluded_reads_r2,
+                derive_excluded(
+                    run_reads_register.depleted_excluded_reads_r1,
+                    run_reads_register.depleted_reads_r1,
+                    ".depleted.fastq.gz",
+                    ".depleted_excluded.fastq.gz",
+                ),
+                derive_excluded(
+                    run_reads_register.depleted_excluded_reads_r2,
+                    run_reads_register.depleted_reads_r2,
+                    ".depleted.fastq.gz",
+                    ".depleted_excluded.fastq.gz",
+                ),
             )
             add_preprocessing_download(
                 "QC",

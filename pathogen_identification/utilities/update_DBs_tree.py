@@ -566,8 +566,12 @@ def Update_RunMain(run_class: RunMainTree_class, parameter_set: ParameterSet) ->
         run_read_register.qc_reads_r2 = run_class.sample.r2.clean_filepath
         run_read_register.enriched_reads_r1 = run_class.sample.r1.enriched
         run_read_register.enriched_reads_r2 = run_class.sample.r2.enriched
+        run_read_register.enriched_excluded_reads_r1 = run_class.sample.r1.enriched_excluded
+        run_read_register.enriched_excluded_reads_r2 = run_class.sample.r2.enriched_excluded
         run_read_register.depleted_reads_r1 = run_class.sample.r1.depleted
         run_read_register.depleted_reads_r2 = run_class.sample.r2.depleted
+        run_read_register.depleted_excluded_reads_r1 = run_class.sample.r1.depleted_excluded
+        run_read_register.depleted_excluded_reads_r2 = run_class.sample.r2.depleted_excluded
         run_read_register.save()
 
     except RunReadsRegister.DoesNotExist:
@@ -577,8 +581,12 @@ def Update_RunMain(run_class: RunMainTree_class, parameter_set: ParameterSet) ->
             qc_reads_r2=run_class.sample.r2.clean_filepath,
             enriched_reads_r1=run_class.sample.r1.enriched,
             enriched_reads_r2=run_class.sample.r2.enriched,
+            enriched_excluded_reads_r1=run_class.sample.r1.enriched_excluded,
+            enriched_excluded_reads_r2=run_class.sample.r2.enriched_excluded,
             depleted_reads_r1=run_class.sample.r1.depleted,
             depleted_reads_r2=run_class.sample.r2.depleted,
+            depleted_excluded_reads_r1=run_class.sample.r1.depleted_excluded,
+            depleted_excluded_reads_r2=run_class.sample.r2.depleted_excluded,
         )
 
         run_read_register.save()
@@ -693,8 +701,12 @@ def Update_RunMain_noCheck(
         run_read_register.qc_reads_r2 = run_class.sample.r2.clean_filepath
         run_read_register.enriched_reads_r1 = run_class.sample.r1.enriched
         run_read_register.enriched_reads_r2 = run_class.sample.r2.enriched
+        run_read_register.enriched_excluded_reads_r1 = run_class.sample.r1.enriched_excluded
+        run_read_register.enriched_excluded_reads_r2 = run_class.sample.r2.enriched_excluded
         run_read_register.depleted_reads_r1 = run_class.sample.r1.depleted
         run_read_register.depleted_reads_r2 = run_class.sample.r2.depleted
+        run_read_register.depleted_excluded_reads_r1 = run_class.sample.r1.depleted_excluded
+        run_read_register.depleted_excluded_reads_r2 = run_class.sample.r2.depleted_excluded
         run_read_register.save()
     
     return runmain
