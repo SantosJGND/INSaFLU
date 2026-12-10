@@ -152,25 +152,24 @@ class ProcessedSample:
     def __str__(self):
         return f"ProcessedSample(sample={self.sample}, qc={self.qc}, host_depletion={self.host_depletion}, enrichment={self.enrichment})"
 
-    def __eq__(self, other):
-        if not isinstance(other, ProcessedSample):
-            return False
+    def _identity(self):
         return (
-            self.sample.sample == other.sample.sample
-            and self.software_qc == other.software_qc
-            and self.process_type == other.process_type
-            and self.software_qc == other.software_qc
+            self.sample.pk if self.sample is not None else None,
+            self.process_type,
+            self.software_qc,
+            self.software_enrichment,
+            self.software_host_depletion,
+            self.parameters_enrichment,
+            self.parameters_host_depletion,
         )
 
+    def __eq__(self, other):
+        if not isinstance(other, ProcessedSample):
+            return NotImplemented
+        return self._identity() == other._identity()
+
     def __hash__(self):
-        return hash(
-            (
-                self.sample.sample,
-                self.software_qc,
-                self.process_type,
-                self.software_qc,
-            )
-        )
+        return hash(self._identity())
 
     @property
     def parameters_enrichment(self):
@@ -253,13 +252,202 @@ class SampleReadsRetrieve:
         self.sample = sample
         self.utils = Utils_Manager()
 
+    @staticmethod
+    def _safe_exists(path) -> bool:
+        """os.path.exists that tolerates NULL/None path fields."""
+        return bool(path) and os.path.exists(path)
+
+    @staticmethod
+    def _add_qc_software(psample: ProcessedSample, params_df, module_name: str):
+        """Add the QC software(s) of a module to the sample, merging with any existing."""
+        qc_block = params_df.loc[params_df.index == module_name]
+        if psample.software_qc is None:
+            psample.software_qc = MultipleQCSoftware([])
+        for row in qc_block.iterrows():
+            software_qc = QCSoftware(row[1]["software_name"], row[1]["value"])
+            psample.software_qc.add_software(software_qc)
+        psample.qc = True
+
+    def register_processed_reads(
+        self, register: RunReadsRegister, params_df=None
+    ) -> Optional[ProcessedSample]:
+        """
+        get processed reads from a single run reads register
+        """
+        if (
+            register is None
+            or register.run is None
+            or register.run.parameter_set is None
+        ):
+            return None
+
+        if params_df is None:
+            params_df = self.utils.get_leaf_parameters(
+                register.run.parameter_set.leaf
+            )
+            params_df.set_index("module", inplace=True)
+
+        if ConstantsSettings.PIPELINE_NAME_host_depletion in params_df.index:
+
+            if self._safe_exists(register.depleted_reads_r1) is False:
+                return None
+
+            host_depletion_software = params_df.loc[
+                ConstantsSettings.PIPELINE_NAME_host_depletion, "software_name"
+            ]
+
+            host_depletion_parameters = params_df.loc[
+                ConstantsSettings.PIPELINE_NAME_host_depletion, "value"
+            ]
+
+            psample = ProcessedSample(
+                sample=register.run.parameter_set.sample,
+            )
+
+            psample.host_depletion = True
+            psample.process_type = ConstantsSettings.PIPELINE_NAME_host_depletion
+            psample.software_host_depletion = host_depletion_software
+            psample._parameters_host_depletion = host_depletion_parameters
+            psample.processed_path_r1 = register.depleted_reads_r1
+
+            if ConstantsSettings.PIPELINE_NAME_viral_enrichment in params_df.index:
+
+                enrichment_software = params_df.loc[
+                    ConstantsSettings.PIPELINE_NAME_viral_enrichment, "software_name"
+                ]
+                enrichment_parameters = params_df.loc[
+                    ConstantsSettings.PIPELINE_NAME_viral_enrichment, "value"
+                ]
+
+                psample.enrichment = True
+                psample.process_type = f"{ConstantsSettings.PIPELINE_NAME_viral_enrichment} + {psample.process_type}"
+                psample.software_enrichment = enrichment_software
+                psample._parameters_enrichment = enrichment_parameters
+
+            if ConstantsSettings.PIPELINE_NAME_extra_qc in params_df.index:
+                psample.process_type = f"{ConstantsSettings.PIPELINE_NAME_extra_qc} + {psample.process_type}"
+                self._add_qc_software(
+                    psample,
+                    params_df,
+                    ConstantsSettings.PIPELINE_NAME_extra_qc,
+                )
+
+            print(psample.processed_path_r1)
+            print(register.depleted_reads_r1)
+
+            if ConstantsSettings.PIPELINE_NAME_validation_qc in params_df.index:
+                psample.process_type = f"{ConstantsSettings.PIPELINE_NAME_validation_qc} + {psample.process_type}"
+                self._add_qc_software(
+                    psample,
+                    params_df,
+                    ConstantsSettings.PIPELINE_NAME_validation_qc,
+                )
+
+            if self._safe_exists(register.depleted_reads_r2):
+                psample.processed_path_r2 = register.depleted_reads_r2
+
+            return psample
+
+        elif ConstantsSettings.PIPELINE_NAME_viral_enrichment in params_df.index:
+            print(f"Processing viral enrichment for run {register.pk}")
+            print(register.enriched_reads_r1 )
+            if self._safe_exists(register.enriched_reads_r1) is False:
+                return None
+
+            enrichment_software = params_df.loc[
+                ConstantsSettings.PIPELINE_NAME_viral_enrichment, "software_name"
+            ]
+            enrichment_parameters = params_df.loc[
+                ConstantsSettings.PIPELINE_NAME_viral_enrichment, "value"
+            ]
+
+            psample = ProcessedSample(
+                sample=register.run.parameter_set.sample,
+            )
+
+            psample.enrichment = True
+            psample.process_type = ConstantsSettings.PIPELINE_NAME_viral_enrichment
+            psample.software_enrichment = enrichment_software
+            psample._parameters_enrichment = enrichment_parameters
+
+            if ConstantsSettings.PIPELINE_NAME_extra_qc in params_df.index:
+                psample.process_type = f"{ConstantsSettings.PIPELINE_NAME_extra_qc} + {psample.process_type}"
+                self._add_qc_software(
+                    psample,
+                    params_df,
+                    ConstantsSettings.PIPELINE_NAME_extra_qc,
+                )
+
+            if ConstantsSettings.PIPELINE_NAME_validation_qc in params_df.index:
+                psample.process_type = f"{ConstantsSettings.PIPELINE_NAME_validation_qc} + {psample.process_type}"
+                self._add_qc_software(
+                    psample,
+                    params_df,
+                    ConstantsSettings.PIPELINE_NAME_validation_qc,
+                )
+
+            psample.processed_path_r1 = register.enriched_reads_r1
+            if self._safe_exists(register.enriched_reads_r2):
+                psample.processed_path_r2 = register.enriched_reads_r2
+            return psample
+
+        elif ConstantsSettings.PIPELINE_NAME_extra_qc in params_df.index:
+            if self._safe_exists(register.qc_reads_r1) is False:
+                return None
+
+            psample = ProcessedSample(
+                sample=register.run.parameter_set.sample,
+            )
+
+            psample.process_type = ConstantsSettings.PIPELINE_NAME_extra_qc
+            self._add_qc_software(
+                psample,
+                params_df,
+                ConstantsSettings.PIPELINE_NAME_extra_qc,
+            )
+
+            if ConstantsSettings.PIPELINE_NAME_validation_qc in params_df.index:
+                psample.process_type = f"{ConstantsSettings.PIPELINE_NAME_validation_qc} + {psample.process_type}"
+                self._add_qc_software(
+                    psample,
+                    params_df,
+                    ConstantsSettings.PIPELINE_NAME_validation_qc,
+                )
+
+            psample.processed_path_r1 = register.qc_reads_r1
+            if self._safe_exists(register.qc_reads_r2):
+                psample.processed_path_r2 = register.qc_reads_r2
+            return psample
+
+
+        elif ConstantsSettings.PIPELINE_NAME_validation_qc in params_df.index:
+            if self._safe_exists(register.qc_reads_r1) is False:
+                return None
+
+            psample = ProcessedSample(
+                sample=register.run.parameter_set.sample,
+            )
+
+            psample.process_type = ConstantsSettings.PIPELINE_NAME_validation_qc
+            self._add_qc_software(
+                psample,
+                params_df,
+                ConstantsSettings.PIPELINE_NAME_validation_qc,
+            )
+
+            psample.processed_path_r1 = register.qc_reads_r1
+            if self._safe_exists(register.qc_reads_r2):
+                psample.processed_path_r2 = register.qc_reads_r2
+            return psample
+
+        return None
+
     def parameter_set_processed_reads(
         self, parameter_set: ParameterSet
     ) -> List[ProcessedSample]:
         """
         get processed reads from parameter set
         """
-        processed_samples: List[ProcessedSample] = []
         params_df = self.utils.get_leaf_parameters(parameter_set.leaf)
         params_df.set_index("module", inplace=True)
 
@@ -270,206 +458,15 @@ class SampleReadsRetrieve:
         if registered_runs.count() == 0:
             return []
 
-        for run in registered_runs:
-
-            if ConstantsSettings.PIPELINE_NAME_host_depletion in params_df.index:
-                
-                if os.path.exists(run.depleted_reads_r1) is False:
-                    continue
-
-                host_depletion_software = params_df.loc[
-                    ConstantsSettings.PIPELINE_NAME_host_depletion, "software_name"
-                ]
-
-                host_depletion_parameters = params_df.loc[
-                    ConstantsSettings.PIPELINE_NAME_host_depletion, "value"
-                ]
-
-                psample = ProcessedSample(
-                    sample=run.run.parameter_set.sample,
-                )
-
-                psample.host_depletion = True
-                psample.process_type = ConstantsSettings.PIPELINE_NAME_host_depletion
-                psample.software_host_depletion = host_depletion_software
-                psample._parameters_host_depletion = host_depletion_parameters
-                psample.processed_path_r1 = run.depleted_reads_r1
-
-                if ConstantsSettings.PIPELINE_NAME_viral_enrichment in params_df.index:
-
-                    enrichment_software = params_df.loc[
-                        ConstantsSettings.PIPELINE_NAME_viral_enrichment, "software_name"
-                    ]
-                    enrichment_parameters = params_df.loc[
-                        ConstantsSettings.PIPELINE_NAME_viral_enrichment, "value"
-                    ]
-
-                    psample.enrichment = True
-                    psample.process_type = f"{ConstantsSettings.PIPELINE_NAME_viral_enrichment} + {psample.process_type}"
-                    psample.software_enrichment = enrichment_software
-                    psample._parameters_enrichment = enrichment_parameters
-
-                if ConstantsSettings.PIPELINE_NAME_extra_qc in params_df.index:
-                    psample.process_type = f"{ConstantsSettings.PIPELINE_NAME_extra_qc} + {psample.process_type}"
-                    psample.qc = True
-
-                    qc_block = params_df.loc[
-                        params_df.index == ConstantsSettings.PIPELINE_NAME_extra_qc
-                    ]
-
-                    psample.qc = True
-                    qc_multiple = MultipleQCSoftware([])
-                    for row in qc_block.iterrows():
-                        qc_software = row[1]["software_name"]
-                        qc_parameters = row[1]["value"]
-                        software_qc = QCSoftware(qc_software, qc_parameters)
-                        qc_multiple.add_software(software_qc)
-                    psample.software_qc = qc_multiple
-                
-                print(psample.processed_path_r1)
-                print(run.depleted_reads_r1)
-
-                if ConstantsSettings.PIPELINE_NAME_validation_qc in params_df.index:
-                    psample.process_type = f"{ConstantsSettings.PIPELINE_NAME_validation_qc} + {psample.process_type}"
-                    psample.qc = True
-
-                    qc_block = params_df.loc[
-                        params_df.index == ConstantsSettings.PIPELINE_NAME_validation_qc
-                    ]
-
-                    psample.qc = True
-                    qc_multiple = MultipleQCSoftware([])
-                    for row in qc_block.iterrows():
-                        qc_software = row[1]["software_name"]
-                        qc_parameters = row[1]["value"]
-                        software_qc = QCSoftware(qc_software, qc_parameters)
-                        qc_multiple.add_software(software_qc)
-                    psample.software_qc = qc_multiple
-
-                if os.path.exists(run.depleted_reads_r2):
-                    psample.processed_path_r2 = run.depleted_reads_r2
-
-                processed_samples.append(psample)
-
-            elif ConstantsSettings.PIPELINE_NAME_viral_enrichment in params_df.index:
-                print(f"Processing viral enrichment for run {run.pk}")
-                print(run.enriched_reads_r1 )
-                if os.path.exists(run.enriched_reads_r1) is False:
-                    continue
-
-                enrichment_software = params_df.loc[
-                    ConstantsSettings.PIPELINE_NAME_viral_enrichment, "software_name"
-                ]
-                enrichment_parameters = params_df.loc[
-                    ConstantsSettings.PIPELINE_NAME_viral_enrichment, "value"
-                ]
-
-                psample = ProcessedSample(
-                    sample=run.run.parameter_set.sample,
-                )
-
-                psample.enrichment = True
-                psample.process_type = ConstantsSettings.PIPELINE_NAME_viral_enrichment
-                psample.software_enrichment = enrichment_software
-                psample._parameters_enrichment = enrichment_parameters
-
-                if ConstantsSettings.PIPELINE_NAME_extra_qc in params_df.index:
-                    psample.process_type = f"{ConstantsSettings.PIPELINE_NAME_extra_qc} + {psample.process_type}"
-                    psample.qc = True
-
-                    qc_block = params_df.loc[
-                        params_df.index == ConstantsSettings.PIPELINE_NAME_extra_qc
-                    ]
-
-                    psample.qc = True
-                    qc_multiple = MultipleQCSoftware([])
-                    for row in qc_block.iterrows():
-                        qc_software = row[1]["software_name"]
-                        qc_parameters = row[1]["value"]
-                        software_qc = QCSoftware(qc_software, qc_parameters)
-                        qc_multiple.add_software(software_qc)
-                    psample.software_qc = qc_multiple
-
-                if ConstantsSettings.PIPELINE_NAME_validation_qc in params_df.index:
-                    psample.process_type = f"{ConstantsSettings.PIPELINE_NAME_validation_qc} + {psample.process_type}"
-                    psample.qc = True
-
-                    qc_block = params_df.loc[
-                        params_df.index == ConstantsSettings.PIPELINE_NAME_validation_qc
-                    ]
-
-                    psample.qc = True
-                    qc_multiple = MultipleQCSoftware([])
-                    for row in qc_block.iterrows():
-                        qc_software = row[1]["software_name"]
-                        qc_parameters = row[1]["value"]
-                        software_qc = QCSoftware(qc_software, qc_parameters)
-                        qc_multiple.add_software(software_qc)
-                    psample.software_qc = qc_multiple
-
-                psample.processed_path_r1 = run.enriched_reads_r1
-                if os.path.exists(run.enriched_reads_r2):
-                    psample.processed_path_r2 = run.enriched_reads_r2
-                processed_samples.append(psample)
-
-            elif ConstantsSettings.PIPELINE_NAME_extra_qc in params_df.index:
-                if os.path.exists(run.qc_reads_r1) is False:
-                    continue
-
-                psample = ProcessedSample(
-                    sample=run.run.parameter_set.sample,
-                )
-
-                qc_block = params_df.loc[
-                    params_df.index == ConstantsSettings.PIPELINE_NAME_extra_qc
-                ]
-
-                psample.qc = True
-                psample.process_type = ConstantsSettings.PIPELINE_NAME_extra_qc
-                qc_multiple = MultipleQCSoftware([])
-                for row in qc_block.iterrows():
-                    qc_software = row[1]["software_name"]
-                    qc_parameters = row[1]["value"]
-                    software_qc = QCSoftware(qc_software, qc_parameters)
-                    qc_multiple.add_software(software_qc)
-                psample.software_qc = qc_multiple
-
-                psample.processed_path_r1 = run.qc_reads_r1
-                if os.path.exists(run.qc_reads_r2):
-                    psample.processed_path_r2 = run.qc_reads_r2
-                processed_samples.append(psample)
-
-
-            elif ConstantsSettings.PIPELINE_NAME_validation_qc in params_df.index:
-                if os.path.exists(run.qc_reads_r1) is False:
-                    continue
-
-                psample = ProcessedSample(
-                    sample=run.run.parameter_set.sample,
-                )
-
-                qc_block = params_df.loc[
-                    params_df.index == ConstantsSettings.PIPELINE_NAME_validation_qc
-                ]
-
-                psample.qc = True
-                psample.process_type = ConstantsSettings.PIPELINE_NAME_validation_qc
-                qc_multiple = MultipleQCSoftware([])
-                for row in qc_block.iterrows():
-                    qc_software = row[1]["software_name"]
-                    qc_parameters = row[1]["value"]
-                    software_qc = QCSoftware(qc_software, qc_parameters)
-                    qc_multiple.add_software(software_qc)
-                psample.software_qc = qc_multiple
-
-                psample.processed_path_r1 = run.qc_reads_r1
-                if os.path.exists(run.qc_reads_r2):
-                    psample.processed_path_r2 = run.qc_reads_r2
-                processed_samples.append(psample)
+        processed_samples = [
+            self.register_processed_reads(register, params_df)
+            for register in registered_runs
+        ]
 
         # get unique processed samples
-        processed_samples = list(set(processed_samples))
-        return processed_samples
+        return list(
+            set(psample for psample in processed_samples if psample is not None)
+        )
 
     @property
     def processed_reads(self) -> List[ProcessedSample]:

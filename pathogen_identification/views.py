@@ -15,9 +15,10 @@ from django.contrib import messages
 from django.core.files.temp import NamedTemporaryFile
 from django.db import transaction
 from django.db.models import Q
+from django.contrib.auth.decorators import login_required
 from django.http import (FileResponse, Http404, HttpResponse,
-                         HttpResponseNotFound, HttpResponseRedirect,
-                         JsonResponse)
+                         HttpResponseForbidden, HttpResponseNotFound,
+                         HttpResponseRedirect, JsonResponse)
 from django.http.response import HttpResponse
 from django.shortcuts import render
 from django.template.defaultfilters import pluralize
@@ -54,7 +55,8 @@ from pathogen_identification.models import (ContigClassification, FinalReport,
                                             ReferenceSourceFileMap,
                                             ReportAggregate, ReportGroup,
                                             RunAssembly, RunDetail, RunMain,
-                                            RunRemapMain, Sample, SoftwareTree,
+                                            RunReadsRegister, RunRemapMain,
+                                            Sample, SoftwareTree,
                                             TelefluMapping, TeleFluProject,
                                             TeleFluSample, TelevirRunQC)
 from pathogen_identification.modules.object_classes import RunQC_report
@@ -178,7 +180,7 @@ class IGVform(forms.Form):
 
 
 class download_form(forms.Form):
-    file_path = forms.CharField(max_length=300)
+    file_path = forms.CharField(max_length=1000)
 
     class Meta:
         widgets = {
@@ -2926,12 +2928,69 @@ class Sample_detail(BaseBreadcrumbMixin, LoginRequiredMixin, generic.CreateView)
         ### Reads Processing
         sample_retrieve = SampleReadsRetrieve(sample_main.sample)
         parameter_set = run_main_pipeline.parameter_set
-        
-        processed_reads = sample_retrieve.parameter_set_processed_reads(parameter_set)
-        if len(processed_reads) > 0:
-            processed_reads = processed_reads[0]
-        else:
-            processed_reads = None
+
+        run_reads_register = RunReadsRegister.objects.filter(
+            run=run_main_pipeline
+        ).first()
+        processed_reads = (
+            sample_retrieve.register_processed_reads(run_reads_register)
+            if run_reads_register is not None
+            else None
+        )
+
+        paired_reads = bool(
+            run_main_pipeline.sample
+            and run_main_pipeline.sample.sample.is_valid_2
+        )
+
+        preprocessing_downloads = []
+        seen_preprocessing_paths = set()
+
+        def add_preprocessing_download(label, r1, r2):
+            entry = {"label": label, "r1": None, "r2": None}
+            if SampleReadsRetrieve._safe_exists(r1):
+                entry["r1"] = r1
+            if paired_reads and SampleReadsRetrieve._safe_exists(r2):
+                entry["r2"] = r2
+            if entry["r1"] is None and entry["r2"] is None:
+                return
+            key = (entry["r1"], entry["r2"])
+            if key in seen_preprocessing_paths:
+                return
+            seen_preprocessing_paths.add(key)
+            preprocessing_downloads.append(entry)
+
+        add_preprocessing_download(
+            "Processed (final)",
+            run_main_pipeline.processed_reads_r1,
+            run_main_pipeline.processed_reads_r2,
+        )
+        if run_reads_register is not None:
+            add_preprocessing_download(
+                "Enriched",
+                run_reads_register.enriched_reads_r1,
+                run_reads_register.enriched_reads_r2,
+            )
+            add_preprocessing_download(
+                "Enriched — filtered out",
+                run_reads_register.enriched_excluded_reads_r1,
+                run_reads_register.enriched_excluded_reads_r2,
+            )
+            add_preprocessing_download(
+                "Depleted",
+                run_reads_register.depleted_reads_r1,
+                run_reads_register.depleted_reads_r2,
+            )
+            add_preprocessing_download(
+                "Depleted — filtered out",
+                run_reads_register.depleted_excluded_reads_r1,
+                run_reads_register.depleted_excluded_reads_r2,
+            )
+            add_preprocessing_download(
+                "QC",
+                run_reads_register.qc_reads_r1,
+                run_reads_register.qc_reads_r2,
+            )
 
         context = {
             "crumbs": self.crumbs,
@@ -2948,6 +3007,7 @@ class Sample_detail(BaseBreadcrumbMixin, LoginRequiredMixin, generic.CreateView)
             "classification_reports": classifier_outputs,
             "remapping_performed": remapping_performed,
             "qc_processing": processed_reads,
+            "preprocessing_downloads": preprocessing_downloads,
             "sample": sample_name,
             "run_main": run_main_pipeline,
             "run_detail": run_detail,
@@ -3318,6 +3378,14 @@ def download_file_igv(requestdst):
         return HttpResponseNotFound("file not found")
 
 
+def _path_within(target, root):
+    try:
+        return os.path.commonpath([target, root]) == root
+    except ValueError:
+        return False
+
+
+@login_required
 def download_file(requestdst):
     """download fasta file"""
 
@@ -3332,17 +3400,39 @@ def download_file(requestdst):
             if "//" in filepath:
                 filepath = "/" + filepath.split("//")[1]
 
-            if not os.path.isfile(filepath):
+            target = os.path.realpath(filepath)
+
+            allowed_roots = [
+                os.path.realpath(
+                    os.path.join(
+                        MEDIA_ROOT,
+                        PICS.televir_subdirectory,
+                        str(requestdst.user.pk),
+                    )
+                ),
+                os.path.realpath(
+                    os.path.join(
+                        STATIC_ROOT,
+                        PICS.televir_subdirectory,
+                        str(requestdst.user.pk),
+                    )
+                ),
+            ]
+
+            if not any(_path_within(target, root) for root in allowed_roots):
+                return HttpResponseForbidden("file not owned by user")
+
+            if not os.path.isfile(target):
                 return HttpResponseNotFound(f"file {filepath} not found")
 
-            path = open(filepath, "rb")
+            path = open(target, "rb")
             # Set the mime type
-            mime_type, _ = mimetypes.guess_type(filepath)
+            mime_type, _ = mimetypes.guess_type(target)
             # Set the return value of the HttpResponse
             response = HttpResponse(path, content_type=mime_type)
             # Set the HTTP header for sending to browser
             response["Content-Disposition"] = (
-                "attachment; filename=%s" % os.path.basename(filepath)
+                "attachment; filename=%s" % os.path.basename(target)
             )
             # Return the response value
             return response

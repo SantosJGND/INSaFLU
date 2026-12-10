@@ -185,19 +185,31 @@
                     {% endif %}
                     {% if data_exists %}
                     <div class="column-sm">
-                        {% if run_main.enrichment_performed or run_main.host_depletion_performed %}
-                        <form id="download_processed_reads_r1" action="{% url 'download_file' %}" method="POST">
-                            {% csrf_token %}
-                            <input type=submit value="processed R1 (.gz)" name="btn1" style= "font-size: 13px;">
-                            <input type="hidden" name="file_path" value="{{run_main.processed_reads_r1}}">
-                        </form>
-                        {% if run_main.sample.sample.is_valid_2 %}
-                        <form id="download_processed_reads_r2" action="{% url 'download_file' %}" method="POST">
-                            {% csrf_token %}
-                            <input type=submit value="processed R2 (.gz)" name="btn2">
-                            <input type="hidden" name="file_path" value="{{run_main.processed_reads_r2}}">
-                        </form>
-                        {% endif %}
+                        {% if preprocessing_downloads %}
+                        <div class="btn-group">
+                            <button type="button" class="btn btn-primary dropdown-toggle" data-toggle="dropdown" aria-haspopup="true" aria-expanded="false">
+                                Download reads
+                            </button>
+                            <div class="dropdown-menu dropdown-menu-right">
+                                {% for group in preprocessing_downloads %}
+                                <h6 class="dropdown-header">{{ group.label }}</h6>
+                                {% if group.r1 %}
+                                <form method="post" action="{% url 'download_file' %}">
+                                    {% csrf_token %}
+                                    <input type="hidden" name="file_path" value="{{ group.r1 }}">
+                                    <button type="submit" class="dropdown-item">R1 (.gz)</button>
+                                </form>
+                                {% endif %}
+                                {% if group.r2 %}
+                                <form method="post" action="{% url 'download_file' %}">
+                                    {% csrf_token %}
+                                    <input type="hidden" name="file_path" value="{{ group.r2 }}">
+                                    <button type="submit" class="dropdown-item">R2 (.gz)</button>
+                                </form>
+                                {% endif %}
+                                {% endfor %}
+                            </div>
+                        </div>
                         {% endif %}
                     </div>
                     {% endif %}
