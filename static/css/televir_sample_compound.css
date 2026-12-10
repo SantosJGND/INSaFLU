@@ -222,7 +222,9 @@ button.showSecondaryRows:focus {
   }
   .plot-container {
     display: flex;
-    justify-content: center;
+    width: 100%;
+    overflow-x: auto;
+    justify-content: flex-start;
   }
   .link-container {
     max-width: 100%;
