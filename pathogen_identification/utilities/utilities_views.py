@@ -288,7 +288,7 @@ class SampleReadsRetrieve:
             )
             params_df.set_index("module", inplace=True)
             psample = ProcessedSample(
-                sample=run.run.parameter_set.sample,
+                sample=register.run.parameter_set.sample,
             )
 
         if ConstantsSettings.PIPELINE_NAME_host_depletion in params_df.index:
@@ -335,9 +335,6 @@ class SampleReadsRetrieve:
                     params_df,
                     ConstantsSettings.PIPELINE_NAME_extra_qc,
                 )
-
-            print(psample.processed_path_r1)
-            print(register.depleted_reads_r1)
 
             if ConstantsSettings.PIPELINE_NAME_validation_qc in params_df.index:
                 psample.process_type = f"{ConstantsSettings.PIPELINE_NAME_validation_qc} + {psample.process_type}"
