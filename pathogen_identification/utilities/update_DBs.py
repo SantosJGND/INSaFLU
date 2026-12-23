@@ -721,7 +721,7 @@ def Update_Run_Detail_noCheck(run_class: RunEngine_class, parameter_set: Paramet
         )  #
         run_detail.merged = run_class.run_detail_report.merged  #
         run_detail.merged_number = run_class.run_detail_report.merged_number  #
-        run_detail.merged_files = run_class.run_detail_report.merged_files  #
+        #run_detail.merged_files = run_class.run_detail_report.merged_files  #
 
         run_detail.save()
 

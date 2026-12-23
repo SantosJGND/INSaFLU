@@ -1909,6 +1909,7 @@ class Remap_Target:
     acc_simple: str
     taxid: str
     file: str
+    filepath_pk_str: int
     run_prefix: str
     description: str = ""
     accid_in_file: List[str] = field(default_factory=lambda: [])

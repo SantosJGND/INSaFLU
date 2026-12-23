@@ -1187,10 +1187,10 @@ class RunEngine_class(Run_Deployment_Methods):
         if np.isnan(minhit_reads):
             minhit_reads = 0
 
-        files = list(
+        files_pk = list(
             set(
                 [
-                    os.path.basename(t.reference.target.file)
+                    t.reference.target.filepath_pk_str
                     for t in self.remap_manager.mapped_instances
                 ]
             )
@@ -1228,7 +1228,7 @@ class RunEngine_class(Run_Deployment_Methods):
             round(final_processing_percent, 3),
             self.remapping,
             self.merged_targets.taxid.nunique(),
-            ", ".join(files),
+            ",".join(files_pk),
         )
 
         self.qc_report = RunQC_report(
@@ -1658,10 +1658,10 @@ class RunMainTree_class(Run_Deployment_Methods):
         if np.isnan(minhit_reads):
             minhit_reads = 0
 
-        files = list(
+        files_pk = list(
             set(
                 [
-                    os.path.basename(t.reference.target.file)
+                    t.reference.target.filepath_pk_str
                     for t in self.remap_manager.mapped_instances
                 ]
             )
@@ -1694,7 +1694,7 @@ class RunMainTree_class(Run_Deployment_Methods):
             round(final_processing_percent, 3),
             self.remapping,
             self.merged_targets.taxid.nunique(),
-            ", ".join(files),
+            ",".join(files_pk),
         )
 
         # self.qc_report = RunQC_report(

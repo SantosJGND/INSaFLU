@@ -3,20 +3,21 @@ import os
 from typing import Dict, List, Optional, Tuple
 
 import pandas as pd
+from django.contrib.auth.models import User
 
+from constants.constants import Televir_Metadata_Constants
+from constants.constants_taxonomy import TaxonConstants
 from pathogen_identification.models import (PIProject_Sample, RawReference,
-                                            ReferenceTaxid, Taxon,
                                             RawReferenceCompoundModel,
                                             ReferenceSource,
-                                            ReferenceSourceFileMap, RunMain)
+                                            ReferenceSourceFileMap,
+                                            ReferenceTaxid, RunMain, Taxon)
 from pathogen_identification.modules.object_classes import Remap_Target
 from pathogen_identification.utilities.entrez_wrapper import EntrezWrapper
 from pathogen_identification.utilities.utilities_general import (merge_classes,
                                                                  simplify_name)
 from pathogen_identification.utilities.utilities_views import RawReferenceUtils
-from constants.constants_taxonomy import TaxonConstants
-from django.contrib.auth.models import User
-from constants.constants import Televir_Metadata_Constants
+
 
 def determine_taxid_in_file(taxid, df: pd.DataFrame):
     """
@@ -177,6 +178,7 @@ class RunMetadataHandler:
                         accid_simple,
                         ref.taxid,
                         refmap.reference_source_file.filepath,
+                        refmap.reference_source_file.pk,
                         self.prefix,
                         ref.description,
                         [refmap.accid_in_file],
@@ -238,6 +240,7 @@ class RunMetadataHandler:
                 simplify_name(ref.accid),
                 ref.taxid,
                 ref_in_file[0].filepath,
+                ref_in_file[0].reference_source_file.pk,
                 self.prefix,
                 ref.description,
                 [ref_in_file[0].accid_in_file],
@@ -848,9 +851,10 @@ class RunMetadataHandler:
         if any(x not in merged_table.columns for x in ["taxid", "counts"]):
             raise ValueError("Merged table must contain 'taxid' and 'counts' columns.")
 
-        from pathogen_identification.utilities.ml_api_client import MLAPIClient
-        from pathogen_identification.utilities.televir_parameters import TelevirParameters
         from constants.software_names import SoftwareNames
+        from pathogen_identification.utilities.ml_api_client import MLAPIClient
+        from pathogen_identification.utilities.televir_parameters import \
+            TelevirParameters
 
         model_type = TelevirParameters.get_recall_model(project_pk=project_pk)
         remap_params = TelevirParameters.get_remap_software(project_pk=project_pk)
@@ -1005,6 +1009,7 @@ class RunMetadataHandler:
                     simplify_name(ref_in_file.reference_source.accid),
                     ref_in_file.taxid,
                     ref_in_file.reference_source_file.filepath,
+                    ref_in_file.reference_source_file.pk,
                     self.prefix,
                     ref_in_file.description,
                     [ref_in_file.accid_in_file],
