@@ -1228,7 +1228,7 @@ class RunEngine_class(Run_Deployment_Methods):
             round(final_processing_percent, 3),
             self.remapping,
             self.merged_targets.taxid.nunique(),
-            ",".join(files_pk),
+            ",".join(str(files_pk)),
         )
 
         self.qc_report = RunQC_report(
@@ -1694,7 +1694,7 @@ class RunMainTree_class(Run_Deployment_Methods):
             round(final_processing_percent, 3),
             self.remapping,
             self.merged_targets.taxid.nunique(),
-            ",".join(files_pk),
+            ",".join(str(files_pk)),
         )
 
         # self.qc_report = RunQC_report(
