@@ -48,3 +48,19 @@ approved for implementation, test samples available for smoke test in /home/bioi
 - Files: `pathogen_identification/utilities/classifier_processor.py`, `pathogen_identification/modules/classification_class.py`, `pathogen_identification/data_classes.py`, `pathogen_identification/models.py`, `pathogen_identification/utilities/update_DBs_tree.py`, `pathogen_identification/views.py`, `templates/pathogen_identification/sample_detail.html`, `pathogen_identification/tests/test_esviritu.py`
 - Verification: `python3 -m pytest pathogen_identification/tests/test_esviritu.py` — 6 passed; `py_compile` and `git diff --check` — passed; parser smoke test against actual Illumina sample pair file names/gzip headers passed. Full EsViritu execution not run (EsViritu binary/database not present in local environment or mounted `/opt/televir`).
 - Status: completed
+
+## 2026-12-29T19:53:37Z — Split ReferenceMap_Main provenance backfill migration
+
+**Prompt**
+
+```text
+on applying migrations, getting the following error: oot@insaflu:/insaflu_web/INSaFLU# python3 manage.py migrate ... psycopg2.errors.ObjectInUse: cannot CREATE INDEX "pathogen_identification_referencemap_main" because it has pending trigger events
+implement
+```
+
+**Implementation**
+
+- Summary: removed the RunPython backfill from migration 0024 so its schema changes can finish creating deferred FK indexes; moved the idempotent ReferenceMap_Main provenance backfill into a new data-only migration 0025 depending on 0024.
+- Files: `pathogen_identification/migrations/0024_reference_map_provenance.py`, `pathogen_identification/migrations/0025_backfill_reference_map_provenance.py`
+- Verification: `py_compile` on both migration files — passed; `git diff --check` — passed; live `manage.py migrate` not run locally (PostgreSQL/Django environment not available here).
+- Status: completed
