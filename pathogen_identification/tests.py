@@ -1235,6 +1235,9 @@ class Televir_Software_Test(TestCase):
         kraken2 = Software.objects.filter(name="Kraken2", owner=self.test_user)
         self.assertEqual(kraken2.count(), 5)
 
+        esviritu = Software.objects.filter(name="EsViritu", owner=self.test_user)
+        self.assertEqual(esviritu.count(), 1)
+
         krakenuniq = Software.objects.filter(name="Krakenuniq", owner=self.test_user)
         self.assertEqual(krakenuniq.count(), 2)
 

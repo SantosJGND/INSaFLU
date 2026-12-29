@@ -467,6 +467,24 @@ class SoftwareForm(forms.ModelForm):
                     ]
 
                 elif (
+                    parameter.software.name == SoftwareNames.SOFTWARE_ESVIRITU_name
+                    and parameter.name == "-mmP"
+                ):
+                    list_data = [
+                        [data_, data_]
+                        for data_ in SoftwareNames.SOFTWARE_ESVIRITU_MINIMAP2_PRESETS
+                    ]
+
+                elif (
+                    parameter.software.name == SoftwareNames.SOFTWARE_ESVIRITU_name
+                    and parameter.name in ["-q", "--dedup"]
+                ):
+                    list_data = [
+                        [data_, data_]
+                        for data_ in SoftwareNames.SOFTWARE_ESVIRITU_BOOL_OPTIONS
+                    ]
+
+                elif (
                     parameter.name
                     == SoftwareNames.SOFTWARE_televir_report_layout_flag_name
                 ):

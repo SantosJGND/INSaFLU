@@ -2,6 +2,7 @@ import csv
 import logging
 import os
 import re
+import shlex
 import shutil
 from abc import ABC, abstractmethod
 from random import randint
@@ -1012,6 +1013,188 @@ class run_centrifuge(Classifier_init):
         return pd.DataFrame(report)
 
 
+class run_esviritu(Classifier_init):
+    method_name = "esviritu"
+    report_suffix = ".detected_virus.info.tsv"
+    full_report_suffix = ".tax_profile.tsv"
+
+    def __init__(
+        self,
+        db_path: str,
+        query_path: str,
+        out_path: str,
+        args="",
+        r2: str = "",
+        prefix: str = "",
+        bin: str = "",
+        log_dir="",
+    ):
+        """
+        intent: Configure EsViritu read classification and its output paths inside the classifier output directory.
+        constraints: EsViritu is registered for Illumina reads only; prefix must be a filesystem-safe sample name.
+        side-effects: sets output paths; subprocess execution happens in run_SE/run_PE.
+        """
+        super().__init__(db_path, query_path, out_path, args, r2, prefix, bin, log_dir)
+        self.sample_name = re.sub(r"[^A-Za-z0-9_.-]", "_", prefix or "sample")
+        self.report_path = os.path.join(
+            self.out_path, f"{self.sample_name}.detected_virus.info.tsv"
+        )
+        self.full_report_path = os.path.join(
+            self.out_path, f"{self.sample_name}.tax_profile.tsv"
+        )
+        self.html_report_path = os.path.join(
+            self.out_path, f"{self.sample_name}_EsViritu_reactable.html"
+        )
+        self.exported_html_report_path = None
+
+    def _get_bin_dir(self) -> str:
+        """
+        intent: Locate the EsViritu conda environment bin directory for executable and dependency PATH setup.
+        constraints: returns configured env bin when available; otherwise resolves from Televir_Metadata_Constants.
+        side-effects: reads constants only.
+        """
+        if self.cmd.bin:
+            return self.cmd.bin.rstrip("/")
+        from constants.constants import Televir_Metadata_Constants
+
+        return Televir_Metadata_Constants().get_software_bin_directory("esviritu").rstrip(
+            "/"
+        )
+
+    def _build_command(self, threads: int, paired: bool) -> list:
+        """
+        intent: Assemble the EsViritu command line for the configured read layout and database.
+        constraints: paired requires exactly R1 and R2; EsViritu receives its output directory via -wd and -o; database is always passed explicitly.
+        side-effects: none (pure).
+        """
+        bin_dir = self._get_bin_dir()
+        out_path = self.out_path.rstrip("/")
+        out_parent = os.path.dirname(out_path) or "."
+        out_name = os.path.basename(out_path)
+        cmd = [os.path.join(bin_dir, "EsViritu"), "-r", self.query_path]
+        if paired:
+            cmd.append(self.r2)
+        cmd.extend(
+            [
+                "-s",
+                self.sample_name,
+                "-o",
+                out_name,
+                "-wd",
+                out_parent,
+                "-p",
+                "paired" if paired else "unpaired",
+                "-t",
+                str(threads),
+                "--db",
+                self.db_path,
+            ]
+        )
+        if self.args:
+            cmd.extend(shlex.split(self.args))
+        return cmd
+
+    def _run(self, threads: int, paired: bool):
+        """
+        intent: Execute EsViritu with the conda environment bin directory on PATH for its helper tools.
+        constraints: output files land in self.out_path; non-zero exit is left to output-file checks.
+        side-effects: runs the EsViritu subprocess and writes output files/logs.
+        """
+        bin_dir = self._get_bin_dir()
+        cmd = self._build_command(threads, paired)
+        cmd_str = " ".join(shlex.quote(str(item)) for item in cmd)
+        env_prefix = f"PATH={shlex.quote(bin_dir)}:$PATH "
+        self.cmd.run_bash(env_prefix + cmd_str)
+
+    def run_SE(self, threads: int = 3):
+        """
+        intent: Run EsViritu on single-end Illumina reads.
+        constraints: one query FASTQ path; unpaired read format.
+        side-effects: runs subprocess and writes EsViritu outputs under self.out_path.
+        """
+        self._run(threads, paired=False)
+
+    def run_PE(self, threads: int = 3):
+        """
+        intent: Run EsViritu on paired-end Illumina reads.
+        constraints: R1 and R2 must both be present; paired read format.
+        side-effects: runs subprocess and writes EsViritu outputs under self.out_path.
+        """
+        self._run(threads, paired=True)
+
+    def _db_metadata_path(self):
+        """
+        intent: Resolve the EsViritu taxonomy metadata table for the selected database.
+        constraints: returns None when db_path is unset or the placeholder "None".
+        side-effects: none (pure).
+        """
+        if not self.db_path or self.db_path == "None":
+            return None
+        return os.path.join(self.db_path, "virus_pathogen_database.all_metadata.tsv")
+
+    def _parse_report(self):
+        """
+        intent: Parse the EsViritu detection table into INSaFLU taxid/count rows.
+        constraints: returns taxid/count rows when database metadata is available, otherwise accession/count rows.
+        side-effects: reads EsViritu output and database metadata files.
+        """
+        from pathogen_identification.utilities.classifier_processor import \
+            EsVirituOutputProcessor
+
+        processor = EsVirituOutputProcessor(
+            self.report_path, db_metadata_path=self._db_metadata_path()
+        )
+        return processor.from_file().process().final_report
+
+    def _get_report(self) -> pd.DataFrame:
+        """
+        intent: Return the parsed EsViritu classification report.
+        constraints: same contract as _get_report_simple.
+        side-effects: reads output and metadata files.
+        """
+        return self._parse_report()
+
+    def _get_report_simple(self) -> pd.DataFrame:
+        """
+        intent: Return the parsed EsViritu classification report for INSaFLU metadata processing.
+        constraints: expected columns are taxid/counts or acc/counts; empty report has no rows.
+        side-effects: reads output and metadata files.
+        """
+        return self._parse_report()
+
+    def export_reports(self, output_dir):
+        """
+        intent: Copy EsViritu summary tables and optional HTML report into INSaFLU classification_reports storage.
+        constraints: only existing files are copied; output_dir is created if absent; missing HTML is non-fatal.
+        side-effects: copies files and updates report/full_report/HTML paths to exported copies.
+        """
+        if not os.path.exists(output_dir):
+            os.makedirs(output_dir)
+        self.exported_html_report_path = None
+        for suffix in [
+            ".detected_virus.info.tsv",
+            ".detected_virus.assembly_summary.tsv",
+            ".tax_profile.tsv",
+            ".virus_coverage_windows.tsv",
+        ]:
+            source = os.path.join(self.out_path, self.sample_name + suffix)
+            if not os.path.isfile(source):
+                continue
+            destination = os.path.join(output_dir, os.path.basename(source))
+            shutil.copy(source, destination)
+            if source == self.report_path:
+                self.report_path = destination
+            if source == self.full_report_path:
+                self.full_report_path = destination
+        if os.path.isfile(self.html_report_path):
+            destination = os.path.join(
+                output_dir, os.path.basename(self.html_report_path)
+            )
+            shutil.copy(self.html_report_path, destination)
+            self.exported_html_report_path = destination
+            self.html_report_path = destination
+
+
 class run_deSamba(Classifier_init):
     method_name = "deSamba"
     report_suffix = ".sam"
@@ -1821,6 +2004,7 @@ class Classifier:
         "blastn": run_blast,
         "blastp": run_blast_p,
         "centrifuge": run_centrifuge,
+        "esviritu": run_esviritu,
         "voyager": run_voyager,
         "desamba": run_deSamba,
         "kraken2": run_kraken2,

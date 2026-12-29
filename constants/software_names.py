@@ -765,6 +765,17 @@ class SoftwareNames(object):
     SOFTWARE_VOYAGER_name_extended = "Voyager"
     SOFTWARE_VOYAGER_VERSION = "0.1.5"
 
+    ### ESVIRITU
+    SOFTWARE_ESVIRITU = os.path.join(
+        Televir_Directory_Constants.environments_directory,
+        "esviritu/esviritu_env/bin/EsViritu",
+    )
+    SOFTWARE_ESVIRITU_name = "EsViritu"
+    SOFTWARE_ESVIRITU_name_extended = "EsViritu"
+    SOFTWARE_ESVIRITU_VERSION = "1.3.7"
+    SOFTWARE_ESVIRITU_MINIMAP2_PRESETS = ["sr", "sense"]
+    SOFTWARE_ESVIRITU_BOOL_OPTIONS = ["True", "False"]
+
     ### Metaphlan
 
     SOFTWARE_METAPHLAN = os.path.join(
@@ -1085,6 +1096,7 @@ class SoftwareNames(object):
             SOFTWARE_KRAKEN2_name,
             SOFTWARE_KRAKENUNIQ_name,
             SOFTWARE_KAIJU_name,
+            SOFTWARE_ESVIRITU_name,
         ],
         ConstantsSettings.TECHNOLOGY_minion: [
             SOFTWARE_NanoFilt_name,
@@ -1931,6 +1943,15 @@ class SoftwareNames(object):
 
     def get_kraken2_parameters(self):
         return self.SOFTWARE_KRAKEN2_parameters
+
+    def get_esviritu(self):
+        return self.SOFTWARE_ESVIRITU
+
+    def get_esviritu_name(self):
+        return self.SOFTWARE_ESVIRITU_name
+
+    def get_esviritu_version(self):
+        return self.SOFTWARE_ESVIRITU_VERSION
 
     def get_krakenuniq_parameters(self):
         return self.SOFTWARE_KRAKENUNIQ_parameters

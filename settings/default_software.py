@@ -671,6 +671,16 @@ class DefaultSoftware(object):
         )
 
         self.test_default_db(
+            SoftwareNames.SOFTWARE_ESVIRITU_name,
+            self.default_parameters.get_esviritu_default(
+                user,
+                Software.TYPE_OF_USE_televir_global,
+                ConstantsSettings.TECHNOLOGY_illumina,
+            ),
+            user,
+        )
+
+        self.test_default_db(
             SoftwareNames.SOFTWARE_KAIJU_name,
             self.default_parameters.get_kaiju_default(
                 user,
@@ -1473,6 +1483,24 @@ class DefaultSoftware(object):
         )
         return "" if result is None else result
 
+    def get_esviritu_parameters(self, user, technology_name, pipeline_step=None):
+        """
+        intent: Retrieve parsed EsViritu parameters for settings display and command assembly.
+        constraints: technology_name and user must match seeded EsViritu records; pipeline_step defaults to read classification lookup when omitted.
+        side-effects: reads Django Software/Parameter tables.
+        """
+        result = self.default_parameters.get_parameters_parsed(
+            SoftwareNames.SOFTWARE_ESVIRITU_name,
+            user,
+            Software.TYPE_OF_USE_televir_global,
+            None,
+            None,
+            None,
+            technology_name,
+            pipeline_step=pipeline_step,
+        )
+        return "" if result is None else result
+
     def get_metaphlan_parameters(self, user, technology_name):
         result = self.default_parameters.get_parameters_parsed(
             SoftwareNames.SOFTWARE_METAPHLAN_NAME,
@@ -1848,6 +1876,11 @@ class DefaultSoftware(object):
 
         if software_name == SoftwareNames.SOFTWARE_VOYAGER_name:
             return self.get_voyager_parameters(user, technology_name)
+
+        if software_name == SoftwareNames.SOFTWARE_ESVIRITU_name:
+            return self.get_esviritu_parameters(
+                user, technology_name, pipeline_step=pipeline_step
+            )
 
         if software_name == SoftwareNames.SOFTWARE_MINIMAP2_REMAP_ONT_name:
 

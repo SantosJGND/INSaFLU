@@ -89,6 +89,7 @@ class Televir_Metadata_Constants:
             "minimap2_ont": "hostDepletion/hostdep_env",
             "metaphlan": "Metaphlan/metaphlan",
             "voyager": "classification",
+            "esviritu": "esviritu/esviritu_env",
             "snippy_pi": config("DIR_SOFTWARE") + "/snippy",
             "prinseq++": "preprocess/prinseq",
             "prinseq": "preprocess/prinseq",

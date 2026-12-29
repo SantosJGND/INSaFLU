@@ -954,11 +954,17 @@ class RunMain(models.Model):
             remap_main_report = None
             database_matches = None
 
+        classifier_output_files = list(
+            ClassifierOutputFile.objects.filter(classifier_output__run=self)
+            .values_list("file_path", flat=True)
+        )
+
         intermediate_reports = IntermediateFiles(
             read_classification_report=read_classification_report,
             contig_classification_report=contig_classification_report,
             remap_main_report=remap_main_report,
             database_matches=database_matches,
+            classifier_output_files=classifier_output_files,
         )
 
         return intermediate_reports
@@ -1274,6 +1280,23 @@ class ClassifierOutputFile(models.Model):
 
     def __str__(self):
         return self.file_path
+
+    @property
+    def display_label(self):
+        """
+        intent: Provide a distinct download-button label for HTML reports while preserving existing classifier report labels.
+        constraints: relies on classifier_output software_name when related; recognizes the per-sample EsViritu HTML filename.
+        side-effects: none (pure).
+        """
+        software = (
+            self.classifier_output.software_name
+            if self.classifier_output is not None
+            else "Classifier"
+        )
+        filename = os.path.basename(self.file_path or "")
+        if filename.endswith("_EsViritu_reactable.html"):
+            return f"{software} HTML report"
+        return f"{software} classification report"
 
 class ReadClassification(models.Model):
     run = models.ForeignKey(RunMain, blank=True, null=True, on_delete=models.CASCADE)

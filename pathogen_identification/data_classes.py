@@ -8,6 +8,7 @@ class IntermediateFiles:
     contig_classification_report: Optional[str]
     remap_main_report: Optional[str]
     database_matches: str
+    classifier_output_files: Optional[list] = None
 
     @property
     def files(self):
@@ -18,4 +19,5 @@ class IntermediateFiles:
             self.remap_main_report,
             self.database_matches,
         ]
-        return [f for f in files if f is not None]
+        files.extend(self.classifier_output_files or [])
+        return [f for f in dict.fromkeys(files) if f]

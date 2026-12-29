@@ -3547,7 +3547,7 @@ def get_create_zip(file_list: list, outdir: str, zip_file_name: str) -> str:
     zip_file_path = os.path.join(outdir, zip_file_name)
 
     if os.path.exists(zip_file_path):
-        return zip_file_path
+        os.unlink(zip_file_path)
 
     zip_file_path = generate_zip_file(file_list, zip_file_path)
 

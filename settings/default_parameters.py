@@ -1320,6 +1320,14 @@ class DefaultParameters(object):
                 pipeline_step=software.pipeline_step.name
             )
 
+        elif software.name == SoftwareNames.SOFTWARE_ESVIRITU_name:
+            return self.get_esviritu_default(
+                software.owner,
+                Software.TYPE_OF_USE_televir_global,
+                ConstantsSettings.TECHNOLOGY_illumina,
+                pipeline_step=software.pipeline_step.name,
+            )
+
         elif software.name == SoftwareNames.SOFTWARE_METAPHLAN_NAME:
             return self.get_metaphlan_default(
                 software.owner,
@@ -3542,6 +3550,187 @@ class DefaultParameters(object):
         parameter.range_min = ""
         parameter.description = "Database to use"
         vect_parameters.append(parameter)
+
+        return vect_parameters
+
+    def get_esviritu_default(
+        self,
+        user,
+        type_of_use,
+        technology_name,
+        sample=None,
+        pipeline_step="",
+        is_to_run=True,
+    ):
+        """
+        intent: Build default EsViritu read-classification parameters and software metadata.
+        constraints: Illumina only; requires the TELEVIR `esviritu` software row and database category; pipeline_step defaults to read classification.
+        side-effects: reads the in-memory utility DB cache; returns unsaved Software and Parameter instances.
+        """
+        if not pipeline_step:
+            pipeline_step = ConstantsSettings.PIPELINE_NAME_read_classification
+
+        software = Software()
+        software.name = SoftwareNames.SOFTWARE_ESVIRITU_name
+        software.name_extended = SoftwareNames.SOFTWARE_ESVIRITU_name_extended
+        software.type_of_use = type_of_use
+        software.type_of_software = Software.TYPE_SOFTWARE
+        software.version = SoftwareNames.SOFTWARE_ESVIRITU_VERSION
+        software.version_parameters = self.get_software_parameters_version(
+            software.name
+        )
+        software.technology = self.get_technology(technology_name)
+        software.can_be_on_off_in_pipeline = True
+        software.is_to_run = is_to_run
+
+        software.help_text = ""
+        software.pipeline_step = self._get_pipeline(pipeline_step)
+        software.owner = user
+
+        dbs_available = self.televir_db_manager.get_from_software_db_dict(
+            software_name=software.name, empty=["None"]
+        )
+
+        vect_parameters = []
+
+        parameter = Parameter()
+        parameter.name = "--db"
+        parameter.parameter = dbs_available[0]
+        parameter.type_data = Parameter.PARAMETER_char_list
+        parameter.software = software
+        parameter.sample = sample
+        parameter.union_char = " "
+        parameter.can_change = True
+        parameter.is_to_run = True
+        parameter.sequence_out = 1
+        parameter.range_available = ""
+        parameter.range_max = ""
+        parameter.range_min = ""
+        parameter.description = "Database to use"
+        vect_parameters.append(parameter)
+
+        float_parameters = [
+            (
+                "--species-threshold",
+                "0.90",
+                "[0.0:1.0]",
+                "Minimum ANI of reads to reference to classify at species level.",
+            ),
+            (
+                "--subspecies-threshold",
+                "0.95",
+                "[0.0:1.0]",
+                "Minimum ANI of reads to reference to classify at subspecies level.",
+            ),
+            (
+                "--read-share-threshold",
+                "0.33",
+                "[0.0:1.0]",
+                "Minimum fraction of reads shared between references for dereplication.",
+            ),
+        ]
+        sequence_out = 2
+        for name, value, range_available, description in float_parameters:
+            parameter = Parameter()
+            parameter.name = name
+            parameter.parameter = value
+            parameter.type_data = Parameter.PARAMETER_float
+            parameter.software = software
+            parameter.sample = sample
+            parameter.union_char = " "
+            parameter.can_change = True
+            parameter.is_to_run = True
+            parameter.sequence_out = sequence_out
+            parameter.range_available = range_available
+            parameter.range_max = "1.0"
+            parameter.range_min = "0.0"
+            parameter.description = description
+            vect_parameters.append(parameter)
+            sequence_out += 1
+
+        parameter = Parameter()
+        parameter.name = "--min-align-length"
+        parameter.parameter = "100"
+        parameter.type_data = Parameter.PARAMETER_int
+        parameter.software = software
+        parameter.sample = sample
+        parameter.union_char = " "
+        parameter.can_change = True
+        parameter.is_to_run = True
+        parameter.sequence_out = sequence_out
+        parameter.range_available = "[1:1000]"
+        parameter.range_max = "1000"
+        parameter.range_min = "1"
+        parameter.description = "Minimum alignment length to pass read-level filter."
+        vect_parameters.append(parameter)
+        sequence_out += 1
+
+        for name, value, description in [
+            (
+                "--min-align-fraction",
+                "0.9",
+                "Minimum fraction of the read that is aligned to pass read-level filter.",
+            ),
+            (
+                "--min-align-identity",
+                "0.8",
+                "Minimum identity of the aligned read fraction to pass read-level filter.",
+            ),
+        ]:
+            parameter = Parameter()
+            parameter.name = name
+            parameter.parameter = value
+            parameter.type_data = Parameter.PARAMETER_float
+            parameter.software = software
+            parameter.sample = sample
+            parameter.union_char = " "
+            parameter.can_change = True
+            parameter.is_to_run = True
+            parameter.sequence_out = sequence_out
+            parameter.range_available = "[0.0:1.0]"
+            parameter.range_max = "1.0"
+            parameter.range_min = "0.0"
+            parameter.description = description
+            vect_parameters.append(parameter)
+            sequence_out += 1
+
+        parameter = Parameter()
+        parameter.name = "-mmP"
+        parameter.parameter = "sr"
+        parameter.type_data = Parameter.PARAMETER_char_list
+        parameter.software = software
+        parameter.sample = sample
+        parameter.union_char = " "
+        parameter.can_change = True
+        parameter.is_to_run = True
+        parameter.sequence_out = sequence_out
+        parameter.range_available = ""
+        parameter.range_max = ""
+        parameter.range_min = ""
+        parameter.description = "Minimap2 alignment preset."
+        vect_parameters.append(parameter)
+        sequence_out += 1
+
+        for name, description in [
+            ("-q", "Remove low-quality reads with fastp."),
+            ("--dedup", "Remove PCR duplicates during fastp preprocessing (requires -q True)."),
+        ]:
+            parameter = Parameter()
+            parameter.name = name
+            parameter.parameter = "False"
+            parameter.type_data = Parameter.PARAMETER_char_list
+            parameter.software = software
+            parameter.sample = sample
+            parameter.union_char = " "
+            parameter.can_change = True
+            parameter.is_to_run = True
+            parameter.sequence_out = sequence_out
+            parameter.range_available = ""
+            parameter.range_max = ""
+            parameter.range_min = ""
+            parameter.description = description
+            vect_parameters.append(parameter)
+            sequence_out += 1
 
         return vect_parameters
 

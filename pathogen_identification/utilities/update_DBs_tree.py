@@ -1011,6 +1011,17 @@ def Update_Run_Classification(run_class: RunMainTree_class, parameter_set: Param
             file_path=run_class.read_classification_drone.classifier.report_path
         )
 
+    html_report_path = getattr(
+        run_class.read_classification_drone.classifier,
+        "exported_html_report_path",
+        None,
+    )
+    if html_report_path and os.path.exists(html_report_path):
+        ClassifierOutputFile.objects.update_or_create(
+            classifier_output=classifier_output,
+            file_path=html_report_path,
+        )
+
     try:
         contig_classification = ContigClassification.objects.get(
             run=runmain, sample=sample

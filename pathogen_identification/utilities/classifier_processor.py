@@ -1,7 +1,11 @@
+import logging
+import os
 from abc import ABC
 
 import networkx as nx
 import pandas as pd
+
+logger = logging.getLogger(__name__)
 
 
 class ClassifierOutputProcesseor(ABC):
@@ -57,6 +61,111 @@ class CentrifugeOutputProcessor(ClassifierOutputProcesseor):
         # self.final_report = self.report[["name", "taxID"]].rename(
         #    columns={"name": "description"}
         # )
+        return self
+
+
+class EsVirituOutputProcessor(ClassifierOutputProcesseor):
+    """Convert EsViritu detected_virus.info.tsv into INSaFLU taxid/count rows."""
+
+    def __init__(self, class_output_path, db_metadata_path=None):
+        """
+        intent: Configure parsing of an EsViritu detection table with optional database taxonomy metadata.
+        constraints: class_output_path is the EsViritu detected_virus.info.tsv path; db_metadata_path must point to virus_pathogen_database.all_metadata.tsv when available.
+        side-effects: none (pure).
+        """
+        super().__init__(class_output_path)
+        self.db_metadata_path = db_metadata_path
+        self.report = pd.DataFrame()
+
+    def from_file(self):
+        """
+        intent: Load the EsViritu per-accession detection report.
+        constraints: input must be tab-separated with Accession and read_count columns.
+        side-effects: reads class_output_path from disk.
+        """
+        self.report = pd.read_csv(
+            self.output_path,
+            sep="\t",
+            dtype={"Accession": str},
+        )
+        return self
+
+    def process(self):
+        """
+        intent: Map EsViritu accessions to NCBI taxids and aggregate read counts per taxid.
+        constraints: falls back to accession/count rows if database metadata is missing; drops rows without a valid taxid when metadata is available.
+        side-effects: reads db_metadata_path from disk when present.
+        """
+        if self.report.empty or not {"Accession", "read_count"}.issubset(
+            self.report.columns
+        ):
+            if not self.report.empty:
+                logger.warning(
+                    "EsViritu report missing required Accession/read_count columns"
+                )
+            self.final_report = pd.DataFrame(columns=["taxid", "acc", "counts"])
+            return self
+
+        counts = (
+            self.report.groupby("Accession", as_index=False)["read_count"]
+            .sum()
+            .rename(columns={"Accession": "acc", "read_count": "counts"})
+        )
+
+        if self.db_metadata_path and os.path.isfile(self.db_metadata_path):
+            try:
+                metadata = pd.read_csv(
+                    self.db_metadata_path,
+                    sep="\t",
+                    usecols=["Accession", "TaxID"],
+                    dtype={"Accession": str, "TaxID": str},
+                )
+            except (ValueError, KeyError, OSError) as exc:
+                logger.warning(
+                    "Could not read EsViritu metadata %s: %s",
+                    self.db_metadata_path,
+                    exc,
+                )
+                self.final_report = counts[["acc", "counts"]]
+                return self
+
+            metadata = metadata.dropna(subset=["Accession", "TaxID"])
+            metadata = metadata.drop_duplicates(subset=["Accession"])
+            grouped = counts.merge(
+                metadata, left_on="acc", right_on="Accession", how="left"
+            )
+            unmatched = grouped["TaxID"].isna()
+            if unmatched.any():
+                logger.warning(
+                    "EsViritu accessions without metadata TaxID: %s",
+                    grouped.loc[unmatched, "acc"].unique().tolist(),
+                )
+            grouped = grouped.dropna(subset=["TaxID"]).copy()
+            grouped["taxid"] = grouped["TaxID"].astype(str).str.strip()
+            invalid = ~grouped["taxid"].str.fullmatch(r"[1-9]\d*")
+            if invalid.any():
+                logger.warning(
+                    "Dropping EsViritu rows with non-numeric TaxID: %s",
+                    grouped.loc[invalid, "taxid"].unique().tolist(),
+                )
+            grouped = grouped[~invalid]
+            if grouped.empty:
+                logger.warning("No EsViritu detections mapped to a valid TaxID")
+                self.final_report = pd.DataFrame(columns=["taxid", "acc", "counts"])
+                return self
+            self.final_report = (
+                grouped.groupby("taxid", as_index=False)
+                .agg({"counts": "sum", "acc": "first"})
+            )
+            self.final_report = self.final_report[["taxid", "acc", "counts"]]
+            return self
+
+        if self.db_metadata_path:
+            logger.warning(
+                "EsViritu metadata file not found: %s; falling back to accession/count rows",
+                self.db_metadata_path,
+            )
+        self.final_report = counts[["acc", "counts"]]
         return self
 
 
