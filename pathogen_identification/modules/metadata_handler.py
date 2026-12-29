@@ -184,6 +184,7 @@ class RunMetadataHandler:
                         [refmap.accid_in_file],
                         False,
                         False,
+                        refmap.pk,
                     )
                 )
 
@@ -246,6 +247,7 @@ class RunMetadataHandler:
                 [ref_in_file[0].accid_in_file],
                 False,
                 False,
+                ref_in_file[0].pk,
             )
 
             self.remap_targets.append(target)
@@ -1015,6 +1017,7 @@ class RunMetadataHandler:
                     [ref_in_file.accid_in_file],
                     determine_taxid_in_file(taxid, self.rclass),
                     determine_taxid_in_file(taxid, self.aclass),
+                    ref_in_file.pk,
                 )
 
                 self.remap_targets.append(target)

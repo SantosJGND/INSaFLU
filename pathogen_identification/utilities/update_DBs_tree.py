@@ -1291,30 +1291,48 @@ def Update_ReferenceMap(
     - ReferenceContigs
     """
 
-    remap_targets = RawReference.objects.filter(
-        run=run,
-        taxid=ref_map.reference.target.taxid,
-    )
+    target = ref_map.reference.target
 
-    if remap_targets.exists():
-        for target in remap_targets:
-            target.status = RawReference.STATUS_MAPPED
-            target.save()
+    try:
+        raw_reference = RawReference.objects.get(
+            run=run,
+            taxid=target.taxid,
+            accid=target.accid,
+        )
+        raw_reference.status = RawReference.STATUS_MAPPED
+        raw_reference.save()
+    except RawReference.DoesNotExist:
+        raw_reference = RawReference(
+            run=run,
+            taxid=target.taxid,
+            accid=target.accid,
+            status=RawReference.STATUS_MAPPED,
+            description=summarize_description(target.description, 200),
+        )
+        raw_reference.save()
+
+    reference_source_map_pk = getattr(target, "reference_source_map_pk", None)
 
     try:
         map_db = ReferenceMap_Main.objects.get(
-            reference=ref_map.reference.target.acc_simple,
-            taxid=ref_map.reference.target.taxid,
+            reference=target.acc_simple,
+            taxid=target.taxid,
             sample=sample,
             run=run,
         )
-        
+        map_db.raw_reference = raw_reference
+        if reference_source_map_pk is not None:
+            map_db.reference_source_map_id = reference_source_map_pk
+        map_db.save()
+
     except ReferenceMap_Main.DoesNotExist:
         map_db = ReferenceMap_Main(
-            reference=ref_map.reference.target.acc_simple,
+            reference=target.acc_simple,
             sample=sample,
             run=run,
-            taxid=ref_map.reference.target.taxid,
+            taxid=target.taxid,
+            raw_reference=raw_reference,
+            reference_source_map_id=reference_source_map_pk,
             bam_file_path=ref_map.reference.read_map_sorted_bam,
             bai_file_path=ref_map.reference.read_map_sorted_bam_index,
             fasta_file_path=ref_map.reference.reference_file,

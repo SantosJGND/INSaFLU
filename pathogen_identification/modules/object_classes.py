@@ -1915,6 +1915,7 @@ class Remap_Target:
     accid_in_file: List[str] = field(default_factory=lambda: [])
     reads: bool = False
     contigs: bool = False
+    reference_source_map_pk: Optional[int] = None
 
     def __post_init__(self):
         self.name = f"{self.run_prefix}_{self.acc_simple}_{self.taxid}_{os.path.splitext(os.path.basename(self.file))[0]}"

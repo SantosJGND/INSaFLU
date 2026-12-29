@@ -1453,6 +1453,37 @@ class RawReference(models.Model):
         self.status = self.STATUS_FAIL
         self.save()
 
+    @property
+    def reference_source_maps(self) -> QuerySet:
+        """
+        intent: Retrieve the reference source file maps associated with this raw reference through its mappings.
+        constraints: Reads only; unmapped raw references return an empty queryset.
+        side-effects: none (database read).
+        """
+        return ReferenceSourceFileMap.objects.filter(
+            reference_maps__raw_reference=self
+        ).distinct()
+
+    @property
+    def reference_sources(self) -> QuerySet:
+        """
+        intent: Retrieve the original reference source entries linked to this raw reference through its mappings.
+        constraints: Reads only; returns sources from mapped reference source file maps.
+        side-effects: none (database read).
+        """
+        map_ids = self.reference_source_maps.values_list("reference_source_id", flat=True)
+        return ReferenceSource.objects.filter(pk__in=map_ids)
+
+    @property
+    def reference_source_files(self) -> QuerySet:
+        """
+        intent: Retrieve the reference source files linked to this raw reference through its mappings.
+        constraints: Reads only; returns files from mapped reference source file maps.
+        side-effects: none (database read).
+        """
+        map_ids = self.reference_source_maps.values_list("reference_source_file_id", flat=True)
+        return ReferenceSourceFile.objects.filter(pk__in=map_ids)
+
 
 class MetaReference(models.Model):
     description = models.CharField(max_length=200, blank=True, null=True)
@@ -2198,6 +2229,20 @@ class ReferenceMap_Main(models.Model):
 
     sample = models.ForeignKey(
         PIProject_Sample, blank=True, null=True, on_delete=models.CASCADE
+    )
+    raw_reference = models.ForeignKey(
+        RawReference,
+        blank=True,
+        null=True,
+        on_delete=models.SET_NULL,
+        related_name="reference_maps",
+    )
+    reference_source_map = models.ForeignKey(
+        ReferenceSourceFileMap,
+        blank=True,
+        null=True,
+        on_delete=models.SET_NULL,
+        related_name="reference_maps",
     )
     taxid = models.CharField(max_length=20, blank=True, null=True)
     reference_contig_str = models.CharField(max_length=100, blank=True, null=True)
